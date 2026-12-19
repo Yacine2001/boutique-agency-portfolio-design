@@ -6,7 +6,7 @@ import type { Project } from "@/lib/data";
 type FrameProps = { project: Project; color: string; className?: string };
 
 /** A browser frame with a true 16:10 image viewport. */
-export function DesktopMockup({ project, color, className = "" }: FrameProps) {
+export function DesktopMockup({ project, color, className = "", fit = "cover" }: FrameProps & { fit?: "cover" | "contain" }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const imageUrl = project.desktopImageUrl || "";
   const hasImage = Boolean(imageUrl.trim()) && failedUrl !== imageUrl;
@@ -25,7 +25,7 @@ export function DesktopMockup({ project, color, className = "" }: FrameProps) {
       <div data-mockup-source={hasImage ? "image" : "placeholder"} className="aspect-[16/10] w-full overflow-hidden bg-[var(--surface)]">
         {hasImage ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl} alt={`${project.name} — desktop`} loading="lazy" className="h-full w-full object-cover object-top" onError={() => setFailedUrl(imageUrl)} />
+          <img src={imageUrl} alt={`${project.name} — desktop`} loading="lazy" className={`h-full w-full object-top ${fit === "contain" ? "object-contain" : "object-cover"}`} onError={() => setFailedUrl(imageUrl)} />
         ) : (
           <div className="flex h-full flex-col bg-[var(--surface)] px-[5%] pb-[4%] pt-[4%] text-[color:var(--text)]">
             <div className="flex items-center justify-between gap-2">
@@ -111,7 +111,7 @@ export function StorefrontPreview({ project, color }: { project: Project; color:
   return (
     <div className="relative w-full overflow-hidden bg-[var(--surface-muted)]">
       <DesktopMockup project={project} color={color} className="rounded-none border-0" />
-      <div className="absolute bottom-2 end-2 w-[23%] max-w-[88px] min-w-[48px]">
+      <div className="absolute bottom-3 right-3 w-[20%] max-w-[88px] min-w-[48px]">
         <MobileMockup project={project} color={color} />
       </div>
     </div>
