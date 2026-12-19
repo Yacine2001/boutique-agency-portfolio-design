@@ -54,6 +54,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
   const [activeCat, setActiveCat] = useState<string>("all");
   const [selected, setSelected] = useState<Project | null>(null);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
+  const [desktopFit, setDesktopFit] = useState<"cover" | "contain">("cover");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [form, setForm] = useState({ name: "", brand: "", categoryId: "", phone: "", message: "" });
   const [sent, setSent] = useState(false);
@@ -85,6 +86,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
 
   const openDetails = (project: Project) => {
     setPreviewMode("desktop");
+    setDesktopFit("cover");
     setSelected(project);
   };
 
@@ -119,10 +121,10 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
   ].filter(Boolean).join("\n"));
 
   const navLinks = [
+    { label: t.navAbout, id: "about" },
     { label: t.navShowcase, id: "showcase" },
     { label: t.navCategories, id: "showcase" },
     { label: t.navIncluded, id: "included" },
-    { label: t.navAbout, id: "about" },
     { label: t.navContact, id: "contact" },
   ];
 
@@ -264,8 +266,10 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
         </div>
       </section>
 
+      <AboutSection settings={settings} lang={lang} onSeeWork={() => scrollTo("showcase")} />
+
       {/* ---------- Showcase ---------- */}
-      <section id="showcase" className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-16 sm:px-6">
+      <section id="showcase" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t.showcaseTitle}</h2>
@@ -318,7 +322,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
             {t.emptyState}
           </div>
         ) : (
-          <div key={activeCat} className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div key={activeCat} className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
             {visible.map((p, i) => {
               const cat = catById(p.categoryId);
               const color = cat?.color ?? "#111827";
@@ -432,8 +436,6 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
           </div>
         </div>
       </section>
-
-      <AboutSection settings={settings} lang={lang} onSeeWork={() => scrollTo("showcase")} />
 
       {/* ---------- Contact ---------- */}
       <section id="contact" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6">
@@ -587,7 +589,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
       {selected && (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true">
           <div className="animate-fade-in absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSelected(null)} />
-          <div className="animate-slide-up relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-[var(--surface)] shadow-2xl sm:rounded-3xl">
+          <div className="animate-slide-up relative max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-t-3xl bg-[var(--surface)] shadow-2xl sm:rounded-3xl">
             <div className="border-b border-[color:var(--line)] bg-[var(--canvas)] p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div role="group" aria-label={t.previewDevice} className="inline-flex min-w-0 items-center gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface)] p-1">
@@ -603,7 +605,16 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
                 </button>
               </div>
               {previewMode === "desktop" ? (
-                <DesktopMockup project={selected} color={catById(selected.categoryId)?.color ?? "#111827"} />
+                <>
+                  <div role="group" aria-label={lang === "fr" ? "Ajustement de l’image" : lang === "ar" ? "ملاءمة الصورة" : "Image fit"} className="mb-3 inline-flex gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface)] p-1">
+                    {(["cover", "contain"] as const).map((fit) => (
+                      <button key={fit} type="button" onClick={() => setDesktopFit(fit)} aria-pressed={desktopFit === fit} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${desktopFit === fit ? "bg-[var(--pill-bg)] text-[color:var(--pill-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--text)]"}`}>
+                        {fit === "cover" ? (lang === "fr" ? "Remplir" : lang === "ar" ? "ملء" : "Cover") : (lang === "fr" ? "Ajuster" : lang === "ar" ? "احتواء" : "Contain")}
+                      </button>
+                    ))}
+                  </div>
+                  <DesktopMockup project={selected} color={catById(selected.categoryId)?.color ?? "#111827"} fit={desktopFit} />
+                </>
               ) : (
                 <div className="flex justify-center py-1"><MobileMockup project={selected} color={catById(selected.categoryId)?.color ?? "#111827"} className="max-w-[145px] sm:max-w-[165px]" /></div>
               )}
