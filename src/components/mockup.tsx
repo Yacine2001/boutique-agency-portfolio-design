@@ -5,8 +5,8 @@ import type { Project } from "@/lib/data";
 
 type FrameProps = { project: Project; color: string; className?: string };
 
-/** A browser frame with a true 16:10 image viewport. */
-export function DesktopMockup({ project, color, className = "", fit = "cover" }: FrameProps & { fit?: "cover" | "contain" }) {
+/** A widescreen browser frame for desktop captures. */
+export function DesktopMockup({ project, color, className = "", fit = "contain" }: FrameProps & { fit?: "contain" | "scroll" }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const imageUrl = project.desktopImageUrl || "";
   const hasImage = Boolean(imageUrl.trim()) && failedUrl !== imageUrl;
@@ -22,10 +22,10 @@ export function DesktopMockup({ project, color, className = "", fit = "cover" }:
           {project.liveUrl ? project.liveUrl.replace(/^https?:\/\//, "") : `${project.name.toLowerCase().replace(/\s+/g, "-") || "boutique"}.dz`}
         </span>
       </div>
-      <div data-mockup-source={hasImage ? "image" : "placeholder"} className="aspect-[16/10] w-full overflow-hidden bg-[var(--surface)]">
+      <div data-mockup-source={hasImage ? "image" : "placeholder"} className={`aspect-[16/9] w-full bg-[var(--surface)] ${fit === "scroll" && hasImage ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}>
         {hasImage ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl} alt={`${project.name} — desktop`} loading="lazy" className={`h-full w-full object-top ${fit === "contain" ? "object-contain" : "object-cover"}`} onError={() => setFailedUrl(imageUrl)} />
+          <img src={imageUrl} alt={`${project.name} — desktop`} loading="lazy" className={fit === "scroll" ? "h-auto w-full" : "h-full w-full object-contain object-top"} onError={() => setFailedUrl(imageUrl)} />
         ) : (
           <div className="flex h-full flex-col bg-[var(--surface)] px-[5%] pb-[4%] pt-[4%] text-[color:var(--text)]">
             <div className="flex items-center justify-between gap-2">

@@ -54,7 +54,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
   const [activeCat, setActiveCat] = useState<string>("all");
   const [selected, setSelected] = useState<Project | null>(null);
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
-  const [desktopFit, setDesktopFit] = useState<"cover" | "contain">("cover");
+  const [desktopFit, setDesktopFit] = useState<"contain" | "scroll">("contain");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [form, setForm] = useState({ name: "", brand: "", categoryId: "", phone: "", message: "" });
   const [sent, setSent] = useState(false);
@@ -86,7 +86,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
 
   const openDetails = (project: Project) => {
     setPreviewMode("desktop");
-    setDesktopFit("cover");
+    setDesktopFit("contain");
     setSelected(project);
   };
 
@@ -607,9 +607,9 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
               {previewMode === "desktop" ? (
                 <>
                   <div role="group" aria-label={lang === "fr" ? "Ajustement de l’image" : lang === "ar" ? "ملاءمة الصورة" : "Image fit"} className="mb-3 inline-flex gap-1 rounded-full border border-[color:var(--line)] bg-[var(--surface)] p-1">
-                    {(["cover", "contain"] as const).map((fit) => (
+                    {(["contain", "scroll"] as const).map((fit) => (
                       <button key={fit} type="button" onClick={() => setDesktopFit(fit)} aria-pressed={desktopFit === fit} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${desktopFit === fit ? "bg-[var(--pill-bg)] text-[color:var(--pill-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--text)]"}`}>
-                        {fit === "cover" ? (lang === "fr" ? "Remplir" : lang === "ar" ? "ملء" : "Cover") : (lang === "fr" ? "Ajuster" : lang === "ar" ? "احتواء" : "Contain")}
+                        {fit === "contain" ? (lang === "fr" ? "Ajuster" : lang === "ar" ? "احتواء" : "Contain") : (lang === "fr" ? "Défiler" : lang === "ar" ? "تمرير" : "Scroll")}
                       </button>
                     ))}
                   </div>
