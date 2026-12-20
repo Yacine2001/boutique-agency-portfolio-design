@@ -8,6 +8,33 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_FORM_BYTES = MAX_IMAGE_BYTES + 64 * 1024;
 const BUCKET = "portfolio-mockups";
 
+class StorageResponseError extends Error {
+  constructor(message: string, public status: number, public body: unknown) {
+    super(message);
+    this.name = "StorageResponseError";
+  }
+}
+
+async function storageResponseError(response: Response, serviceKey: string): Promise<StorageResponseError> {
+  const text = (await response.text()).replaceAll(serviceKey, "[redacted]");
+  let body: unknown = text;
+  try { body = JSON.parse(text); } catch { /* Some Storage errors are plain text. */ }
+  const payload = body && typeof body === "object" ? body as Record<string, unknown> : null;
+  const message = typeof payload?.message === "string" ? payload.message
+    : typeof payload?.error === "string" ? payload.error
+    : typeof body === "string" && body ? body : response.statusText || `HTTP ${response.status}`;
+  return new StorageResponseError(message, response.status, body);
+}
+
+function uploadError(error: unknown, message: string) {
+  console.error("Supabase upload error:", error);
+  const details = error instanceof Error ? error.message : String(error);
+  const candidate = error && typeof error === "object" ? error as { status?: unknown; statusCode?: unknown } : null;
+  const rawStatus = candidate?.status ?? candidate?.statusCode;
+  const status = typeof rawStatus === "number" && Number.isInteger(rawStatus) ? rawStatus : undefined;
+  return NextResponse.json({ error: message, details, ...(status === undefined ? {} : { status }) }, { status: error instanceof StorageResponseError ? 502 : 500 });
+}
+
 function imageType(bytes: Uint8Array): { mime: string; extension: string } | null {
   if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, i) => bytes[i] === value)) return { mime: "image/png", extension: "png" };
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", extension: "jpg" };
@@ -18,14 +45,14 @@ function imageType(bytes: Uint8Array): { mime: string; extension: string } | nul
 export async function POST(req: NextRequest) {
   const denied = guard(req);
   if (denied) return denied;
-  const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!storageUrl || !serviceKey) return NextResponse.json({ error: "NEXT_PUBLIC_SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY doivent être configurés sur le serveur." }, { status: 500 });
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!supabaseUrl || !serviceKey) return NextResponse.json({ error: "SUPABASE_URL (ou NEXT_PUBLIC_SUPABASE_URL) et SUPABASE_SERVICE_ROLE_KEY doivent être configurés sur le serveur." }, { status: 500 });
   let base: URL;
   try {
-    base = new URL(storageUrl);
+    base = new URL(supabaseUrl);
     if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw new Error("Invalid URL");
-  } catch { return NextResponse.json({ error: "NEXT_PUBLIC_SUPABASE_URL doit être une URL HTTPS valide." }, { status: 500 }); }
+  } catch { return NextResponse.json({ error: "SUPABASE_URL (ou NEXT_PUBLIC_SUPABASE_URL) doit être une URL HTTPS valide." }, { status: 500 }); }
   const contentType = req.headers.get("content-type")?.toLowerCase() || "";
   // Vercel's function body limit is below 5 MiB. For larger images, authorize a
   // one-use Storage upload; bucket limits must also enforce size and MIME types.
@@ -49,22 +76,21 @@ export async function POST(req: NextRequest) {
       const root = base.toString().replace(/\/$/, "");
       const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
       const bucket = await fetch(`${root}/storage/v1/bucket/${BUCKET}`, { headers, cache: "no-store" });
-      if (!bucket.ok) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups est introuvable ou inaccessible." }, { status: 502 });
+      if (!bucket.ok) throw await storageResponseError(bucket, serviceKey);
       const info = await bucket.json();
       if (info.public !== true) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups doit être public." }, { status: 500 });
       const safeTypes = ["image/png", "image/jpeg", "image/webp"];
       if (!Number.isSafeInteger(info.file_size_limit) || info.file_size_limit < payload.size || info.file_size_limit > MAX_IMAGE_BYTES || !Array.isArray(info.allowed_mime_types) || !info.allowed_mime_types.includes(type.mime) || info.allowed_mime_types.some((v: unknown) => typeof v !== "string" || !safeTypes.includes(v))) return NextResponse.json({ error: "Pour les grands fichiers, limitez le bucket à 5 Mio et aux types image/png, image/jpeg et image/webp dans Supabase Storage." }, { status: 500 });
       const path = `${randomUUID()}.${type.extension}`;
       const signed = await fetch(`${root}/storage/v1/object/upload/sign/${BUCKET}/${path}`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: "{}" });
-      if (!signed.ok) return NextResponse.json({ error: "Impossible d’autoriser le transfert vers Supabase Storage." }, { status: 502 });
+      if (!signed.ok) throw await storageResponseError(signed, serviceKey);
       const data = await signed.json();
       if (typeof data.url !== "string" || !data.url.startsWith(`/object/upload/sign/${BUCKET}/${path}?`)) throw new Error("Invalid signed upload response");
       const signedUrl = new URL(`${root}/storage/v1${data.url}`);
       if (signedUrl.origin !== base.origin || !signedUrl.searchParams.get("token")) throw new Error("Invalid signed upload URL");
       return NextResponse.json({ url: `${root}/storage/v1/object/public/${BUCKET}/${path}`, uploadUrl: signedUrl.toString() }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
-      console.error("Unable to authorize image upload", error instanceof Error ? error.message : "Unknown error");
-      return NextResponse.json({ error: "Impossible d’autoriser le transfert. Vérifiez la connexion à Supabase." }, { status: 500 });
+      return uploadError(error, "Impossible d’autoriser le transfert. Vérifiez la connexion à Supabase.");
     }
   }
   if (!contentType.startsWith("multipart/form-data;")) return NextResponse.json({ error: "Envoyez une image en multipart/form-data." }, { status: 400 });
@@ -95,15 +121,14 @@ export async function POST(req: NextRequest) {
     const root = base.toString().replace(/\/$/, "");
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
     const bucket = await fetch(`${root}/storage/v1/bucket/${BUCKET}`, { headers, cache: "no-store" });
-    if (!bucket.ok) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups est introuvable ou inaccessible." }, { status: 502 });
+    if (!bucket.ok) throw await storageResponseError(bucket, serviceKey);
     const bucketInfo = await bucket.json();
     if (bucketInfo.public !== true) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups doit être public." }, { status: 500 });
     const path = `${randomUUID()}.${type.extension}`;
     const upload = await fetch(`${root}/storage/v1/object/${BUCKET}/${path}`, { method: "POST", headers: { ...headers, "content-type": type.mime, "x-upsert": "false" }, body: Buffer.from(bytes) });
-    if (!upload.ok) return NextResponse.json({ error: "Échec du transfert vers Supabase Storage. Vérifiez les paramètres du bucket." }, { status: 502 });
+    if (!upload.ok) throw await storageResponseError(upload, serviceKey);
     return NextResponse.json({ url: `${root}/storage/v1/object/public/${BUCKET}/${path}` }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Image upload failed", error instanceof Error ? error.message : "Unknown error");
-    return NextResponse.json({ error: "Impossible de transférer l’image. Vérifiez le fichier et la connexion à Supabase." }, { status: 500 });
+    return uploadError(error, "Impossible de transférer l’image. Vérifiez le fichier et la connexion à Supabase.");
   }
 }
