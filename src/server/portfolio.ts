@@ -12,6 +12,18 @@ const projectRules: Record<string, [string, Rule]> = {
 const categoryRules: Record<string, [string, Rule]> = { id: ["id", "id"], labelFr: ["nameFr", "required"], labelEn: ["nameEn", "required"], labelAr: ["nameAr", "text"], color: ["color", "color"] };
 const settingsRules: Record<string, [string, Rule]> = {
   studioName: ["studioName", "text"], whatsapp: ["whatsapp", "text"], instagram: ["instagram", "text"], email: ["email", "text"],
+  stat1Value: ["stat1Value", "text"],
+  stat1LabelFr: ["stat1LabelFr", "text"],
+  stat1LabelEn: ["stat1LabelEn", "text"],
+  stat1LabelAr: ["stat1LabelAr", "text"],
+  stat2Value: ["stat2Value", "text"],
+  stat2LabelFr: ["stat2LabelFr", "text"],
+  stat2LabelEn: ["stat2LabelEn", "text"],
+  stat2LabelAr: ["stat2LabelAr", "text"],
+  stat3Value: ["stat3Value", "text"],
+  stat3LabelFr: ["stat3LabelFr", "text"],
+  stat3LabelEn: ["stat3LabelEn", "text"],
+  stat3LabelAr: ["stat3LabelAr", "text"],
   heroTitleFr: ["heroHeadline", "text"], heroTitleEn: ["heroHeadlineEn", "text"], heroTitleAr: ["heroHeadlineAr", "text"], heroSubFr: ["heroSubheadline", "text"], heroSubEn: ["heroSubheadlineEn", "text"], heroSubAr: ["heroSubheadlineAr", "text"], founderPhoto: ["founderPhotoUrl", "url"], founderName: ["founderName", "text"], founderRole: ["founderRole", "text"], aboutHeadlineFr: ["aboutHeadline", "text"], aboutHeadlineEn: ["aboutHeadlineEn", "text"], aboutHeadlineAr: ["aboutHeadlineAr", "text"], aboutBioFr: ["aboutBio", "text"], aboutBioEn: ["aboutBioEn", "text"], aboutBioAr: ["aboutBioAr", "text"],
 };
 export class InputError extends Error {}
@@ -42,7 +54,7 @@ export function validate(kind: Kind, input: unknown, partial = false): Record<st
 export function categoryOutput(c: typeof categories.$inferSelect): Category { return { id: c.id, labelFr: c.nameFr, labelEn: c.nameEn, labelAr: c.nameAr || "", color: c.color }; }
 export function projectOutput(p: typeof projects.$inferSelect): Project { return { id: p.id, name: p.name, categoryId: p.categoryId || "", shortDesc: p.shortDescription, fullDetails: p.fullDetails, liveUrl: p.liveUrl, desktopImageUrl: p.desktopImageUrl, mobileImageUrl: p.mobileImageUrl, tags: p.features, featured: p.isFeatured, published: p.isPublished, order: p.sortOrder, courier: p.courier }; }
 export function settingsOutput(s?: typeof studioSettings.$inferSelect): Settings {
-  return s ? { studioName: s.studioName, whatsapp: s.whatsapp, instagram: s.instagram, email: s.email, heroTitleFr: s.heroHeadline, heroTitleEn: s.heroHeadlineEn, heroTitleAr: s.heroHeadlineAr, heroSubFr: s.heroSubheadline, heroSubEn: s.heroSubheadlineEn, heroSubAr: s.heroSubheadlineAr, founderPhoto: s.founderPhotoUrl, founderName: s.founderName, founderRole: s.founderRole, aboutHeadlineFr: s.aboutHeadline, aboutHeadlineEn: s.aboutHeadlineEn, aboutHeadlineAr: s.aboutHeadlineAr, aboutBioFr: s.aboutBio, aboutBioEn: s.aboutBioEn, aboutBioAr: s.aboutBioAr } : DEFAULT_SETTINGS;
+  return s ? { studioName: s.studioName, whatsapp: s.whatsapp, instagram: s.instagram, email: s.email, heroTitleFr: s.heroHeadline, heroTitleEn: s.heroHeadlineEn, heroTitleAr: s.heroHeadlineAr, heroSubFr: s.heroSubheadline, heroSubEn: s.heroSubheadlineEn, heroSubAr: s.heroSubheadlineAr, founderPhoto: s.founderPhotoUrl, founderName: s.founderName, founderRole: s.founderRole, aboutHeadlineFr: s.aboutHeadline, aboutHeadlineEn: s.aboutHeadlineEn, aboutHeadlineAr: s.aboutHeadlineAr, aboutBioFr: s.aboutBio, aboutBioEn: s.aboutBioEn, aboutBioAr: s.aboutBioAr, stat1Value: s.stat1Value ?? DEFAULT_SETTINGS.stat1Value, stat1LabelFr: s.stat1LabelFr ?? DEFAULT_SETTINGS.stat1LabelFr, stat1LabelEn: s.stat1LabelEn ?? DEFAULT_SETTINGS.stat1LabelEn, stat1LabelAr: s.stat1LabelAr ?? DEFAULT_SETTINGS.stat1LabelAr, stat2Value: s.stat2Value ?? DEFAULT_SETTINGS.stat2Value, stat2LabelFr: s.stat2LabelFr ?? DEFAULT_SETTINGS.stat2LabelFr, stat2LabelEn: s.stat2LabelEn ?? DEFAULT_SETTINGS.stat2LabelEn, stat2LabelAr: s.stat2LabelAr ?? DEFAULT_SETTINGS.stat2LabelAr, stat3Value: s.stat3Value ?? DEFAULT_SETTINGS.stat3Value, stat3LabelFr: s.stat3LabelFr ?? DEFAULT_SETTINGS.stat3LabelFr, stat3LabelEn: s.stat3LabelEn ?? DEFAULT_SETTINGS.stat3LabelEn, stat3LabelAr: s.stat3LabelAr ?? DEFAULT_SETTINGS.stat3LabelAr } : DEFAULT_SETTINGS;
 }
 export async function read(kind: Kind) {
   const db = getDb();

@@ -20,6 +20,18 @@ CREATE TABLE IF NOT EXISTS public.studio_settings (
   founder_name text NOT NULL DEFAULT '', founder_role text NOT NULL DEFAULT '', founder_photo_url text NOT NULL DEFAULT '',
   about_headline text NOT NULL DEFAULT '', about_headline_en text NOT NULL DEFAULT '', about_headline_ar text NOT NULL DEFAULT '',
   about_bio text NOT NULL DEFAULT '', about_bio_en text NOT NULL DEFAULT '', about_bio_ar text NOT NULL DEFAULT '',
+  stat1_value text NOT NULL DEFAULT '+8',
+  stat1_label_fr text NOT NULL DEFAULT 'Boutiques & projets',
+  stat1_label_en text NOT NULL DEFAULT 'Stores & projects',
+  stat1_label_ar text NOT NULL DEFAULT 'متاجر ومشاريع',
+  stat2_value text NOT NULL DEFAULT '58',
+  stat2_label_fr text NOT NULL DEFAULT 'Wilayas intégrées',
+  stat2_label_en text NOT NULL DEFAULT 'Wilayas covered',
+  stat2_label_ar text NOT NULL DEFAULT 'ولاية مدعومة',
+  stat3_value text NOT NULL DEFAULT 'WhatsApp',
+  stat3_label_fr text NOT NULL DEFAULT 'Support direct WhatsApp',
+  stat3_label_en text NOT NULL DEFAULT 'Direct WhatsApp support',
+  stat3_label_ar text NOT NULL DEFAULT 'دعم مباشر عبر واتساب',
   whatsapp text NOT NULL DEFAULT '', instagram text NOT NULL DEFAULT '', email text NOT NULL DEFAULT '',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
