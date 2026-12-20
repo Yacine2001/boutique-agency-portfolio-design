@@ -1,0 +1,16 @@
+# Portfolio setup
+
+## Database and deployment
+
+1. Run `supabase/migrations/001_portfolio_init.sql` in the SQL editor for the intended Supabase project. It creates the tables, enables RLS without public Data API policies, and inserts starter content without overwriting existing IDs. The starter section will restore missing starter IDs if run again; remove it when that is not desired.
+2. In Vercel, set `DATABASE_URL` to the server-side PostgreSQL connection string for that project and `ADMIN_PASSWORD` to a strong, unique secret. Optionally set `AUTH_SECRET` to a separate, long random session-signing secret. Never prefix these with `NEXT_PUBLIC_`.
+3. Create a **public** Supabase Storage bucket named `portfolio-mockups`, with its file-size limit set to 5 MiB (5,242,880 bytes) and allowed MIME types restricted to `image/png`, `image/jpeg`, and `image/webp`. These restrictions are required for large uploads that use signed URLs. Set `NEXT_PUBLIC_SUPABASE_URL` to the project URL and `SUPABASE_SERVICE_ROLE_KEY` to its service-role key in Vercel. Keep the service-role key server-only and never add a `NEXT_PUBLIC_` prefix to it. The bucket must be public for the returned image URLs to work.
+4. Redeploy and check `/api/health`, log in through Admin, and verify edits on a second device. The database connection must use a role that can access the RLS-protected tables (normally the Supabase server-side connection role); the browser never receives this credential.
+
+Public data is fetched without caching on load, on return to the tab, and every 30 seconds while visible. Admin image fields accept public HTTP(S) image URLs or PNG, JPG and WebP file uploads up to 5 MiB. Small uploads go through the protected server route. Files above 4 MiB use a short-lived, path-specific signed upload URL to bypass Vercel’s request-body limit, after the server verifies the bucket restrictions. The service-role key never reaches the browser. Files must be saved in the project or studio settings after uploading. Signed upload URLs are bearer credentials valid for two hours; avoid sharing them. Existing browser-only catalog data is not automatically migrated; export a backup from the old dashboard before switching, replace any embedded data URLs with publicly hosted image URLs, then import the complete JSON backup in the new dashboard. Import replaces the full catalog in one transaction.
+
+Sessions use a signed, HTTP-only, SameSite=Lax cookie with an eight-hour expiry. Logout clears the browser cookie; as with stateless cookies, a copied token remains valid until expiry. Rotate `AUTH_SECRET` (or `ADMIN_PASSWORD` if no separate secret is set) to invalidate existing sessions. **Configure a distributed rate limit for `/api/admin/login` at the deployment edge (e.g. Vercel WAF)** before using this password-based login in production; application code does not provide distributed brute-force protection. Serve the app over HTTPS.
+
+## Checks
+
+Run `npm run typecheck`, `npm run build`, `npm run test:portfolio`, and `npm run test:upload`. The upload smoke test uses mocked Storage responses and does not upload to a real bucket. The latter uses an in-memory PostgreSQL emulator; it does not exercise actual Supabase, PostgreSQL transactions, network connectivity, or RLS. Verify those separately against a disposable Supabase database before deploying.

@@ -1,3 +1,28 @@
-// Keep the schema entrypoint present so models can define tables and run
-// `npx drizzle-kit push` without bootstrapping Drizzle config first.
-export {};
+import { boolean, integer, jsonb, pgTable, text, timestamp, check } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+export const categories = pgTable("categories", {
+  id: text("id").primaryKey(), slug: text("slug").notNull().unique(),
+  nameFr: text("name_fr").notNull(), nameEn: text("name_en").notNull(), nameAr: text("name_ar"),
+  color: text("color").notNull().default("#059669"), sortOrder: integer("sort_order").notNull().default(0), createdAt: createdAt(),
+});
+export const projects = pgTable("projects", {
+  id: text("id").primaryKey(), name: text("name").notNull(), categoryId: text("category_id").references(() => categories.id, { onDelete: "set null" }),
+  shortDescription: text("short_description").notNull().default(""), fullDetails: text("full_details").notNull().default(""), liveUrl: text("live_url").notNull().default(""),
+  desktopImageUrl: text("desktop_image_url").notNull().default(""), mobileImageUrl: text("mobile_image_url").notNull().default(""),
+  features: jsonb("features").$type<string[]>().notNull().default([]), courier: text("courier").notNull().default(""),
+  isFeatured: boolean("is_featured").notNull().default(false), isPublished: boolean("is_published").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0), createdAt: createdAt(), updatedAt: updatedAt(),
+});
+export const studioSettings = pgTable("studio_settings", {
+  id: integer("id").primaryKey().default(1), studioName: text("studio_name").notNull().default(""),
+  heroHeadline: text("hero_headline").notNull().default(""), heroSubheadline: text("hero_subheadline").notNull().default(""),
+  heroHeadlineEn: text("hero_headline_en").notNull().default(""), heroHeadlineAr: text("hero_headline_ar").notNull().default(""),
+  heroSubheadlineEn: text("hero_subheadline_en").notNull().default(""), heroSubheadlineAr: text("hero_subheadline_ar").notNull().default(""),
+  founderName: text("founder_name").notNull().default(""), founderRole: text("founder_role").notNull().default(""), founderPhotoUrl: text("founder_photo_url").notNull().default(""),
+  aboutHeadline: text("about_headline").notNull().default(""), aboutHeadlineEn: text("about_headline_en").notNull().default(""), aboutHeadlineAr: text("about_headline_ar").notNull().default(""),
+  aboutBio: text("about_bio").notNull().default(""), aboutBioEn: text("about_bio_en").notNull().default(""), aboutBioAr: text("about_bio_ar").notNull().default(""),
+  whatsapp: text("whatsapp").notNull().default(""), instagram: text("instagram").notNull().default(""), email: text("email").notNull().default(""), updatedAt: updatedAt(),
+}, table => [check("studio_settings_single_row", sql`${table.id} = 1`)]);

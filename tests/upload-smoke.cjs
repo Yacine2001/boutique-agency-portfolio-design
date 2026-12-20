@@ -1,0 +1,64 @@
+// Exercise the route without sending files or credentials to a real Supabase project.
+const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const { NextRequest } = require('next/server');
+const login = require('../src/app/api/admin/login/route.ts');
+const upload = require('../src/app/api/admin/upload/route.ts');
+const password = randomBytes(32).toString('hex');
+process.env.ADMIN_PASSWORD = password;
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://storage.example.test';
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-service-key';
+let bucketIsPublic = true;
+let bucketIsConstrained = true;
+let storageWrites = 0;
+const originalFetch = global.fetch;
+global.fetch = async (url, options) => {
+  assert.ok(String(url).startsWith('https://storage.example.test/storage/v1/'));
+  assert.equal(options.headers.Authorization, 'Bearer test-only-service-key');
+  if (String(url).includes('/bucket/')) return Response.json({ public: bucketIsPublic, file_size_limit: bucketIsConstrained ? 5 * 1024 * 1024 : null, allowed_mime_types: bucketIsConstrained ? ['image/png', 'image/jpeg', 'image/webp'] : null });
+  if (String(url).includes('/object/upload/sign/')) return Response.json({ url: String(url).replace('https://storage.example.test/storage/v1', '') + '?token=test-signature' });
+  assert.equal(options.method, 'POST');
+  assert.equal(options.headers['content-type'], 'image/png');
+  storageWrites++;
+  return Response.json({ Key: 'portfolio-mockups/test' });
+};
+const png = new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,0]);
+function req(file, cookie, origin = 'https://example.test') {
+  const body = new FormData();
+  if (file) body.append('file', file);
+  return new NextRequest('https://example.test/api/admin/upload', { method: 'POST', headers: { host: 'example.test', origin, ...(cookie ? { cookie } : {}) }, body });
+}
+(async () => {
+  const good = new File([png], 'picture.png', { type: 'image/png' });
+  assert.equal((await upload.POST(req(good))).status, 401);
+  const loginResponse = await login.POST(new NextRequest('https://example.test/api/admin/login', { method: 'POST', headers: { host: 'example.test', origin: 'https://example.test', 'content-type': 'application/json' }, body: JSON.stringify({ password }) }));
+  const cookie = loginResponse.headers.get('set-cookie').split(';')[0];
+  assert.equal((await upload.POST(req(good, cookie, 'https://attacker.test'))).status, 403);
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  assert.equal((await upload.POST(req(good, cookie))).status, 500);
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-only-service-key';
+  assert.equal((await upload.POST(req(new File(['not an image'], 'fake.png', { type: 'image/png' }), cookie))).status, 400);
+  assert.equal((await upload.POST(req(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' }), cookie))).status, 413);
+  bucketIsPublic = false;
+  assert.equal((await upload.POST(req(good, cookie))).status, 500);
+  bucketIsPublic = true;
+  const result = await upload.POST(req(good, cookie));
+  assert.equal(result.status, 200);
+  const { url } = await result.json();
+  assert.match(url, /^https:\/\/storage\.example\.test\/storage\/v1\/object\/public\/portfolio-mockups\/[\w-]+\.png$/);
+  assert.equal(storageWrites, 1);
+  const largeMetadata = { size: 5 * 1024 * 1024, mime: 'image/png', header: Array.from(png) };
+  const signRequest = (data) => new NextRequest('https://example.test/api/admin/upload', { method: 'POST', headers: { host: 'example.test', origin: 'https://example.test', cookie, 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  bucketIsConstrained = false;
+  assert.equal((await upload.POST(signRequest(largeMetadata))).status, 500);
+  bucketIsConstrained = true;
+  assert.equal((await upload.POST(signRequest({ ...largeMetadata, size: 5 * 1024 * 1024 + 1 }))).status, 400);
+  const signed = await upload.POST(signRequest(largeMetadata));
+  assert.equal(signed.status, 200);
+  const signedResult = await signed.json();
+  assert.match(signedResult.url, /^https:\/\/storage\.example\.test\/storage\/v1\/object\/public\/portfolio-mockups\/[\w-]+\.png$/);
+  assert.ok(signedResult.uploadUrl.includes('/object/upload/sign/portfolio-mockups/'));
+  assert.ok(!JSON.stringify(signedResult).includes('test-only-service-key'));
+  assert.equal(storageWrites, 1);
+  console.log('Upload smoke tests passed (mocked Supabase Storage).');
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { global.fetch = originalFetch; });

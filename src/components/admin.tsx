@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUp,
@@ -22,9 +22,10 @@ import {
   X,
 } from "lucide-react";
 import type { Category, Project, Settings, Theme } from "@/lib/data";
-import { ADMIN_PASSWORD, TAG_SUGGESTIONS } from "@/lib/data";
+import { TAG_SUGGESTIONS } from "@/lib/data";
 import { StorefrontPreview } from "./mockup";
 import { MockupImageField } from "./mockup-image-field";
+import { ImageUploadButton } from "./image-upload-button";
 import { ThemeToggle } from "./theme-toggle";
 
 interface Props {
@@ -33,11 +34,17 @@ interface Props {
   settings: Settings;
   theme: Theme;
   onToggleTheme: () => void;
-  onSaveCategories: (c: Category[]) => void;
-  onSaveProjects: (p: Project[]) => void;
-  onSaveSettings: (s: Settings) => void;
+  authed: boolean;
+  sessionLoading: boolean;
+  busy: boolean;
+  status: string;
+  onLogin: (password: string) => Promise<void>;
+  onLogout: () => Promise<void>;
+  onSaveCategories: (c: Category[]) => Promise<boolean>;
+  onSaveProjects: (p: Project[]) => Promise<boolean>;
+  onSaveSettings: (s: Settings) => Promise<boolean>;
   onExport: () => void;
-  onImport: (data: unknown) => void;
+  onImport: (data: unknown) => Promise<boolean>;
   onBack: () => void;
 }
 
@@ -65,6 +72,7 @@ export function AdminDashboard({
   settings,
   theme,
   onToggleTheme,
+  authed, sessionLoading, busy, status, onLogin, onLogout,
   onSaveCategories,
   onSaveProjects,
   onSaveSettings,
@@ -72,15 +80,9 @@ export function AdminDashboard({
   onImport,
   onBack,
 }: Props) {
-  const [authed, setAuthed] = useState(() => {
-    try {
-      return sessionStorage.getItem("yk_admin") === "1";
-    } catch {
-      return false;
-    }
-  });
   const [pw, setPw] = useState("");
-  const [pwError, setPwError] = useState(false);
+  const [pwError, setPwError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
   const [tab, setTab] = useState<Tab>("overview");
   const [editing, setEditing] = useState<Project | null>(null);
   const [projectError, setProjectError] = useState("");
@@ -89,55 +91,44 @@ export function AdminDashboard({
   const [settingsDraft, setSettingsDraft] = useState<Settings>(settings);
   const [importMsg, setImportMsg] = useState("");
   const [settingsMsg, setSettingsMsg] = useState("");
-  const [photoMsg, setPhotoMsg] = useState("");
   const [photoError, setPhotoError] = useState(false);
-  const founderFileRef = useRef<HTMLInputElement>(null);
+  const [uploadsInProgress, setUploadsInProgress] = useState(0);
+  const onUploadBusyChange = (uploading: boolean) => setUploadsInProgress(count => Math.max(0, count + (uploading ? 1 : -1)));
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { setSettingsDraft(settings); }, [settings]);
+  const [previousSettings, setPreviousSettings] = useState(settings);
+  if (JSON.stringify(settings) !== JSON.stringify(previousSettings)) { setPreviousSettings(settings); setSettingsDraft(settings); }
 
   const sorted = [...projects].sort((a, b) => a.order - b.order);
   const publishedCount = projects.filter((p) => p.published).length;
   const featuredCount = projects.filter((p) => p.featured).length;
 
-  const tryLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pw === ADMIN_PASSWORD) {
-      sessionStorage.setItem("yk_admin", "1");
-      setAuthed(true);
-      setPwError(false);
-    } else {
-      setPwError(true);
-    }
+  const tryLogin = async (e: React.FormEvent) => {
+    e.preventDefault(); setLoggingIn(true); setPwError("");
+    try { await onLogin(pw); setPw(""); }
+    catch (error) { setPwError(error instanceof Error ? error.message : "Connexion impossible."); }
+    finally { setLoggingIn(false); }
   };
-
-  const logout = () => {
-    sessionStorage.removeItem("yk_admin");
-    setAuthed(false);
-  };
+  const logout = () => { void onLogout(); };
 
   const move = (id: string, dir: -1 | 1) => {
     const idx = sorted.findIndex((p) => p.id === id);
     const swapIdx = idx + dir;
     if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return;
     const next = [...sorted];
-    const a = next[idx];
-    const b = next[swapIdx];
-    const tmp = a.order;
-    a.order = b.order;
-    b.order = tmp;
-    onSaveProjects(next);
+    [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+    void onSaveProjects(next.map((project, index) => ({ ...project, order: index + 1 })));
   };
 
   const toggleField = (id: string, field: "featured" | "published") => {
-    onSaveProjects(projects.map((p) => (p.id === id ? { ...p, [field]: !p[field] } : p)));
+    void onSaveProjects(projects.map((p) => (p.id === id ? { ...p, [field]: !p[field] } : p)));
   };
 
   const deleteProject = (id: string) => {
-    if (confirm("Supprimer ce projet ?")) onSaveProjects(projects.filter((p) => p.id !== id));
+    if (confirm("Supprimer ce projet ?")) void onSaveProjects(projects.filter((p) => p.id !== id));
   };
 
-  const saveProject = () => {
+  const saveProject = async () => {
     if (!editing || !editing.name.trim()) return;
     const updated = {
       ...editing,
@@ -146,14 +137,8 @@ export function AdminDashboard({
     };
     const exists = projects.some((p) => p.id === updated.id);
     const next = exists ? projects.map((p) => (p.id === updated.id ? updated : p)) : [...projects, updated];
-    try {
-      localStorage.setItem("yk_projects_v1", JSON.stringify(next));
-      onSaveProjects(next);
-      setProjectError("");
-      setEditing(null);
-    } catch {
-      setProjectError("Stockage local plein. Réduisez les images ou exportez et supprimez des projets avant de réessayer.");
-    }
+    if (await onSaveProjects(next)) { setProjectError(""); setEditing(null); }
+    else setProjectError("Échec de l’enregistrement. Vérifiez les champs et réessayez.");
   };
 
   const addTag = (tag: string) => {
@@ -163,69 +148,34 @@ export function AdminDashboard({
     setEditing({ ...editing, tags: [...editing.tags, t] });
   };
 
-  const handleFounderFile = (file: File | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setPhotoMsg("Choisissez un fichier image valide.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => setPhotoMsg("Impossible de lire cette image.");
-    reader.onload = () => {
-      const image = new window.Image();
-      image.onerror = () => setPhotoMsg("Format non pris en charge. Essayez JPG, PNG ou WebP.");
-      image.onload = () => {
-        const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(image.width * scale));
-        canvas.height = Math.max(1, Math.round(image.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) { setPhotoMsg("Impossible de préparer cette image."); return; }
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-        setSettingsDraft((draft) => ({ ...draft, founderPhoto: canvas.toDataURL("image/jpeg", 0.84) }));
-        setPhotoError(false);
-        setPhotoMsg("Photo prête — enregistrez les réglages pour la publier.");
-      };
-      image.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const addCategory = () => {
+  const addCategory = async () => {
     if (!newCat.fr.trim()) return;
     const id = `cat-${Date.now()}`;
-    onSaveCategories([
+    const saved = await onSaveCategories([
       ...categories,
       { id, labelFr: newCat.fr.trim(), labelEn: newCat.en.trim() || newCat.fr.trim(), labelAr: newCat.ar.trim() || newCat.fr.trim(), color: newCat.color },
     ]);
-    setNewCat({ fr: "", en: "", ar: "", color: "#059669" });
+    if (saved) setNewCat({ fr: "", en: "", ar: "", color: "#059669" });
   };
 
-  const renameCategory = (id: string, field: "labelFr" | "labelEn" | "labelAr" | "color", value: string) => {
-    onSaveCategories(categories.map((c) => (c.id === id ? { ...c, [field]: value } : c)));
+  const renameCategory = async (id: string, field: "labelFr" | "labelEn" | "labelAr" | "color", value: string) => {
+    return onSaveCategories(categories.map((c) => (c.id === id ? { ...c, [field]: value } : c)));
+  };
+  const saveCategoryInput = (input: HTMLInputElement, category: Category, field: "labelFr" | "labelEn" | "labelAr" | "color") => {
+    const value = input.value;
+    if (value !== category[field]) void renameCategory(category.id, field, value).then(saved => { if (!saved) input.value = category[field]; });
   };
 
   const deleteCategory = (id: string) => {
     if (confirm("Supprimer cette catégorie ? Les projets associés resteront sans catégorie.")) {
-      onSaveCategories(categories.filter((c) => c.id !== id));
+      void onSaveCategories(categories.filter((c) => c.id !== id));
     }
   };
 
-  const handleImportFile = (file: File | undefined) => {
-    if (!file) return;
-    file
-      .text()
-      .then((text) => {
-        try {
-          onImport(JSON.parse(text));
-          setImportMsg("Import réussi ✓");
-        } catch {
-          setImportMsg("Import impossible : fichier invalide ou stockage local plein.");
-        }
-      })
-      .catch(() => setImportMsg("Impossible de lire le fichier."));
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file || !confirm("Remplacer toutes les données actuelles par cette sauvegarde ?")) return;
+    try { const saved = await onImport(JSON.parse(await file.text())); setImportMsg(saved ? "Import réussi ✓" : "Import impossible. Vérifiez le message d’erreur."); }
+    catch { setImportMsg("Import impossible : fichier JSON invalide."); }
   };
 
   if (!authed) {
@@ -246,16 +196,13 @@ export function AdminDashboard({
             placeholder="Mot de passe"
             className="mt-5 w-full rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-4 py-3 text-sm"
           />
-          {pwError && <p className="mt-2 text-[12px] font-medium text-[color:var(--danger)]">Mot de passe incorrect.</p>}
-          <button type="submit" className="mt-4 w-full rounded-full bg-[var(--strong)] py-3 text-sm font-semibold text-white transition hover:bg-[var(--strong-hover)]">
-            Entrer
+          {(pwError || status) && <p role="alert" className="mt-2 text-[12px] font-medium text-[color:var(--danger)]">{pwError || status}</p>}
+          <button type="submit" disabled={loggingIn || sessionLoading} className="mt-4 w-full rounded-full bg-[var(--strong)] py-3 text-sm font-semibold text-white transition hover:bg-[var(--strong-hover)]">
+            {loggingIn || sessionLoading ? "Chargement…" : "Entrer"}
           </button>
           <button type="button" onClick={onBack} className="mt-3 w-full text-center text-[12px] font-medium text-[color:var(--muted)] underline underline-offset-4 hover:text-[color:var(--text)]">
             ← Retour au site
           </button>
-          <p className="mt-4 rounded-xl bg-[var(--canvas)] px-3 py-2 text-center text-[11px] text-[color:var(--dim)]">
-            Mot de passe par défaut : <code className="font-semibold text-[color:var(--muted)]">admin123</code> (modifiable dans le code)
-          </p>
         </form>
       </div>
     );
@@ -270,6 +217,7 @@ export function AdminDashboard({
 
   return (
     <div className="min-h-screen bg-[var(--canvas)] text-[color:var(--text)]">
+      {busy && <div className="fixed inset-0 z-[100] cursor-wait bg-black/10" aria-label="Enregistrement en cours" />}
       {/* Top bar */}
       <header className="sticky top-0 z-40 border-b border-[color:var(--line)] bg-[var(--nav-bg)] backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-1 px-3 py-3 sm:gap-2 sm:px-6">
@@ -303,8 +251,8 @@ export function AdminDashboard({
             </button>
           </div>
         </div>
-        {importMsg && (
-          <div className="border-t border-[color:var(--line)] bg-[var(--success-bg)] px-4 py-2 text-center text-[12px] font-medium text-[color:var(--success-text)]">{importMsg}</div>
+        {(importMsg || status || busy) && (
+          <div className="border-t border-[color:var(--line)] bg-[var(--success-bg)] px-4 py-2 text-center text-[12px] font-medium text-[color:var(--success-text)]">{busy ? "Enregistrement…" : status || importMsg}</div>
         )}
       </header>
 
@@ -437,7 +385,7 @@ export function AdminDashboard({
               {categories.map((c) => (
                 <div key={c.id} className="rounded-2xl border border-[color:var(--line)] bg-[var(--surface)] p-4">
                   <div className="flex items-center gap-2">
-                    <input type="color" value={c.color} onChange={(e) => renameCategory(c.id, "color", e.target.value)} className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-[color:var(--line)] bg-[var(--surface)] p-1" />
+                    <input type="color" defaultValue={c.color} onBlur={(e) => saveCategoryInput(e.currentTarget, c, "color")} className="h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-[color:var(--line)] bg-[var(--surface)] p-1" />
                     <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} />
                     <p className="flex-1 truncate text-sm font-semibold">{c.labelFr}</p>
                     <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--muted)]">
@@ -448,9 +396,9 @@ export function AdminDashboard({
                     </button>
                   </div>
                   <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
-                    <input value={c.labelFr} onChange={(e) => renameCategory(c.id, "labelFr", e.target.value)} placeholder="FR" className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3 py-2.5 text-[13px]" />
-                    <input value={c.labelEn} onChange={(e) => renameCategory(c.id, "labelEn", e.target.value)} placeholder="EN" className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3 py-2.5 text-[13px]" />
-                    <input value={c.labelAr} onChange={(e) => renameCategory(c.id, "labelAr", e.target.value)} placeholder="AR" className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3 py-2.5 text-[13px]" />
+                    <input defaultValue={c.labelFr} onBlur={(e) => saveCategoryInput(e.currentTarget, c, "labelFr")} placeholder="FR" className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3 py-2.5 text-[13px]" />
+                    <input defaultValue={c.labelEn} onBlur={(e) => saveCategoryInput(e.currentTarget, c, "labelEn")} placeholder="EN" className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3 py-2.5 text-[13px]" />
+                    <input defaultValue={c.labelAr} onBlur={(e) => saveCategoryInput(e.currentTarget, c, "labelAr")} placeholder="AR" className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3 py-2.5 text-[13px]" />
                   </div>
                 </div>
               ))}
@@ -509,16 +457,15 @@ export function AdminDashboard({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <label className="grid min-w-0 grid-cols-1 gap-1.5">
-                      <span className="text-[12px] font-semibold text-[color:var(--muted)]">URL de la photo du fondateur</span>
-                      <input value={settingsDraft.founderPhoto.startsWith("data:") ? "" : settingsDraft.founderPhoto} onChange={(e) => { setSettingsDraft({ ...settingsDraft, founderPhoto: e.target.value }); setPhotoError(false); setPhotoMsg(""); }} placeholder={settingsDraft.founderPhoto.startsWith("data:") ? "Photo importée depuis un fichier" : "https://…"} className="w-full rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
-                    </label>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => founderFileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-full border border-[color:var(--line)] px-3.5 py-2.5 text-[12px] font-semibold transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)]"><Upload className="h-3.5 w-3.5" /> Importer une photo</button>
-                      {settingsDraft.founderPhoto && <button type="button" onClick={() => { setSettingsDraft({ ...settingsDraft, founderPhoto: "" }); setPhotoError(false); setPhotoMsg(""); }} className="rounded-full px-2 py-2 text-[12px] font-medium text-[color:var(--muted)] hover:text-[color:var(--danger)]">Retirer</button>}
-                      <input ref={founderFileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { handleFounderFile(e.target.files?.[0]); e.target.value = ""; }} />
+                    <label className="block text-[12px] font-semibold text-[color:var(--muted)]" htmlFor="founder-photo-url">URL de la photo du fondateur</label>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <input id="founder-photo-url" type="url" value={settingsDraft.founderPhoto} onChange={(e) => { setSettingsDraft({ ...settingsDraft, founderPhoto: e.target.value }); setPhotoError(false); }} placeholder="https://…" className="min-w-0 flex-1 basis-40 rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
+                      <ImageUploadButton label="du fondateur" onBusyChange={onUploadBusyChange} onUploaded={(url) => { setSettingsDraft(current => ({ ...current, founderPhoto: url })); setPhotoError(false); }} />
                     </div>
-                    <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--muted)]">{photoMsg || "JPG, PNG ou WebP. Les images importées sont optimisées pour le stockage local."}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {settingsDraft.founderPhoto && <button type="button" onClick={() => { setSettingsDraft({ ...settingsDraft, founderPhoto: "" }); setPhotoError(false); }} className="rounded-full px-2 py-2 text-[12px] font-medium text-[color:var(--muted)] hover:text-[color:var(--danger)]">Retirer</button>}
+                    </div>
+                    <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--muted)]">PNG, JPG ou WebP · 5 Mo maximum. Ou collez une URL publique HTTPS.</p>
                   </div>
                 </div>
                 <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -562,15 +509,10 @@ export function AdminDashboard({
                 <textarea rows={2} value={settingsDraft.heroSubAr} onChange={(e) => setSettingsDraft({ ...settingsDraft, heroSubAr: e.target.value })} className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
               </label>
               {settingsMsg && <p role="status" className="rounded-xl bg-[var(--success-bg)] px-3 py-2 text-[12px] text-[color:var(--success-text)]">{settingsMsg}</p>}
-              <button onClick={() => {
-                try {
-                  localStorage.setItem("yk_settings_v1", JSON.stringify(settingsDraft));
-                  onSaveSettings(settingsDraft);
-                  setSettingsMsg("Réglages enregistrés sur cet appareil ✓");
-                } catch {
-                  setSettingsMsg("Stockage plein. Réduisez la taille des images ou exportez vos données.");
-                }
-              }} className="mt-2 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)]">
+              <button disabled={uploadsInProgress > 0} onClick={async () => {
+                const saved = await onSaveSettings(settingsDraft);
+                setSettingsMsg(saved ? "Réglages enregistrés ✓" : "Impossible d’enregistrer les réglages. Vérifiez les URL.");
+              }} className="mt-2 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40">
                 Enregistrer les réglages
               </button>
             </div>
@@ -638,6 +580,7 @@ export function AdminDashboard({
                     device="desktop"
                     project={editing}
                     color={categories.find((c) => c.id === editing.categoryId)?.color ?? "#111827"}
+                    onBusyChange={onUploadBusyChange}
                     onChange={(value) => setEditing((current) => current && current.id === editing.id ? { ...current, desktopImageUrl: value } : current)}
                   />
                   <MockupImageField
@@ -645,6 +588,7 @@ export function AdminDashboard({
                     device="mobile"
                     project={editing}
                     color={categories.find((c) => c.id === editing.categoryId)?.color ?? "#111827"}
+                    onBusyChange={onUploadBusyChange}
                     onChange={(value) => setEditing((current) => current && current.id === editing.id ? { ...current, mobileImageUrl: value } : current)}
                   />
                 </div>
@@ -700,7 +644,7 @@ export function AdminDashboard({
 
               {projectError && <p role="alert" className="rounded-xl bg-[var(--danger-bg)] px-3 py-2.5 text-[12px] leading-relaxed text-[color:var(--danger)]">{projectError}</p>}
               <div className="flex gap-2 pt-1">
-                <button onClick={saveProject} disabled={!editing.name.trim()} className="flex-1 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:opacity-40">
+                <button onClick={saveProject} disabled={!editing.name.trim() || uploadsInProgress > 0} className="flex-1 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:opacity-40">
                   Enregistrer
                 </button>
                 <button onClick={() => setEditing(null)} className="rounded-full border border-[color:var(--line)] px-6 py-3.5 text-sm font-semibold transition hover:border-[color:var(--text)]">
