@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
 import { guard } from "@/server/auth";
+import { detectImageType } from "@/lib/image-type";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,13 +41,6 @@ function uploadError(error: unknown, message: string, projectHost: string | null
   return NextResponse.json({ error: message, details, projectHost, bucket: BUCKET_NAME, ...(status === undefined ? {} : { status }) }, { status: error instanceof StorageResponseError ? 502 : 500 });
 }
 
-function imageType(bytes: Uint8Array): { mime: string; extension: string } | null {
-  if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, i) => bytes[i] === value)) return { mime: "image/png", extension: "png" };
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: "image/jpeg", extension: "jpg" };
-  if (bytes.length >= 12 && Buffer.from(bytes.subarray(0, 4)).toString("ascii") === "RIFF" && Buffer.from(bytes.subarray(8, 12)).toString("ascii") === "WEBP") return { mime: "image/webp", extension: "webp" };
-  return null;
-}
-
 export async function POST(req: NextRequest) {
   const denied = guard(req);
   if (denied) return denied;
@@ -78,8 +72,8 @@ export async function POST(req: NextRequest) {
       }
       const payload = JSON.parse(Buffer.concat(chunks.map(part => Buffer.from(part))).toString("utf8"));
       if (!Number.isSafeInteger(payload.size) || payload.size <= 0 || payload.size > MAX_IMAGE_BYTES || !Array.isArray(payload.header) || payload.header.length > 12 || payload.header.length > payload.size || !payload.header.every((v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255)) return NextResponse.json({ error: "Image invalide ou trop volumineuse.", projectHost, bucket: BUCKET_NAME }, { status: 400 });
-      const type = imageType(Uint8Array.from(payload.header));
-      if (!type || payload.mime !== type.mime) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP.", projectHost, bucket: BUCKET_NAME }, { status: 400 });
+      const type = detectImageType(Uint8Array.from(payload.header));
+      if (!type) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP.", receivedType: redact(typeof payload.mime === "string" ? payload.mime : "", serviceKey), fileName: redact(typeof payload.fileName === "string" ? payload.fileName : "", serviceKey), projectHost, bucket: BUCKET_NAME }, { status: 400 });
       const root = base.toString().replace(/\/$/, "");
       const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
       const bucket = await fetch(`${root}/storage/v1/bucket/${BUCKET_NAME}`, { headers, cache: "no-store" });
@@ -123,8 +117,8 @@ export async function POST(req: NextRequest) {
     if (entries.length !== 1 || !(file instanceof File)) return NextResponse.json({ error: "Sélectionnez un seul fichier image.", projectHost, bucket: BUCKET_NAME }, { status: 400 });
     if (!file.size || file.size > MAX_IMAGE_BYTES) return NextResponse.json({ error: "L’image doit peser entre 1 octet et 5 Mo.", projectHost, bucket: BUCKET_NAME }, { status: 413 });
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const type = imageType(bytes);
-    if (!type || file.type !== type.mime) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP.", projectHost, bucket: BUCKET_NAME }, { status: 400 });
+    const type = detectImageType(bytes);
+    if (!type) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP.", receivedType: redact(file.type, serviceKey), fileName: redact(file.name, serviceKey), projectHost, bucket: BUCKET_NAME }, { status: 400 });
     const root = base.toString().replace(/\/$/, "");
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
     const bucket = await fetch(`${root}/storage/v1/bucket/${BUCKET_NAME}`, { headers, cache: "no-store" });

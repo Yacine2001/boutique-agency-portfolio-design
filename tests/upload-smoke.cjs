@@ -12,6 +12,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = '  test-only-service-key  ';
 let bucketIsPublic = true;
 let bucketIsConstrained = true;
 let storageWrites = 0;
+const writtenImages = [];
 let failAt = "";
 const originalError = console.error;
 const errors = [];
@@ -26,7 +27,7 @@ global.fetch = async (url, options) => {
   if (String(url).includes('/bucket/')) return Response.json({ public: bucketIsPublic, file_size_limit: bucketIsConstrained ? 5 * 1024 * 1024 : null, allowed_mime_types: bucketIsConstrained ? ['image/png', 'image/jpeg', 'image/webp'] : null });
   if (String(url).includes('/object/upload/sign/')) return Response.json({ url: String(url).replace('https://storage.example.test/storage/v1', '') + '?token=test-signature' });
   assert.equal(options.method, 'POST');
-  assert.equal(options.headers['content-type'], 'image/png');
+  writtenImages.push({ url: String(url), mime: options.headers['content-type'] });
   storageWrites++;
   return Response.json({ Key: 'portfolio-mockups/test' });
 };
@@ -54,6 +55,9 @@ function req(file, cookie, origin = 'https://example.test') {
   const invalidFileBody = await invalidFile.json();
   assert.equal(invalidFileBody.projectHost, 'storage.example.test');
   assert.equal(invalidFileBody.bucket, 'portfolio-mockups');
+  assert.equal(invalidFileBody.error, 'Format invalide. Utilisez une image PNG, JPG ou WebP.');
+  assert.equal(invalidFileBody.receivedType, 'image/png');
+  assert.equal(invalidFileBody.fileName, 'fake.png');
   assert.equal((await upload.POST(req(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' }), cookie))).status, 413);
   bucketIsPublic = false;
   assert.equal((await upload.POST(req(good, cookie))).status, 500);
@@ -116,5 +120,35 @@ function req(file, cookie, origin = 'https://example.test') {
   const fallbackResult = await upload.POST(req(good, cookie));
   assert.equal(fallbackResult.status, 200);
   assert.match((await fallbackResult.json()).url, /^https:\/\/storage\.example\.test\/storage\/v1\/object\/public\/portfolio-mockups\//);
+  const formats = [
+    { name: 'png', bytes: png, mime: 'image/png', extension: 'png' },
+    { name: 'jpeg', bytes: new Uint8Array([0xff, 0xd8, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]), mime: 'image/jpeg', extension: 'jpg' },
+    { name: 'webp', bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]), mime: 'image/webp', extension: 'webp' },
+  ];
+  const { detectImageType } = require('../src/lib/image-type.ts');
+  for (const format of formats) {
+    assert.deepEqual(detectImageType(format.bytes), { mime: format.mime, extension: format.extension });
+    for (const declared of ['', 'application/octet-stream', 'image/incorrect', 'image/jpg', 'image/x-png']) {
+      const mixed = new File([format.bytes], `mislabelled.${format.name}`, { type: declared });
+      const response = await upload.POST(req(mixed, cookie));
+      assert.equal(response.status, 200, `${format.name} must upload even with MIME ${declared || '(empty)'}`);
+      assert.ok((await response.json()).url.endsWith(`.${format.extension}`));
+      assert.equal(writtenImages.at(-1).mime, format.mime);
+      assert.ok(writtenImages.at(-1).url.endsWith(`.${format.extension}`));
+    }
+    // For the signed direct-upload path, the signature determines the extension,
+    // independently of the browser's reported MIME type.
+    const signedFormat = await upload.POST(signRequest({ size: 5 * 1024 * 1024, mime: 'application/octet-stream', fileName: `mislabelled.${format.name}`, header: Array.from(format.bytes) }));
+    assert.equal(signedFormat.status, 200);
+    assert.ok((await signedFormat.json()).url.endsWith(`.${format.extension}`));
+  }
+  const malformedSignature = { size: 1024, mime: 'image/png', fileName: 'wrong.png', header: Array(12).fill(0) };
+  const invalidSigned = await upload.POST(signRequest(malformedSignature));
+  assert.equal(invalidSigned.status, 400);
+  const invalidSignedBody = await invalidSigned.json();
+  assert.equal(invalidSignedBody.error, 'Format invalide. Utilisez une image PNG, JPG ou WebP.');
+  assert.equal(invalidSignedBody.receivedType, 'image/png');
+  assert.equal(invalidSignedBody.fileName, 'wrong.png');
+  assert.equal(detectImageType(new Uint8Array([0xd2, 0xc9, 0xc6, 0xc6, 0, 0, 0, 0, 0xd7, 0xc5, 0xc2, 0xd0])), null);
   console.log('Upload smoke tests passed (mocked Supabase Storage).');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => { global.fetch = originalFetch; console.error = originalError; });
