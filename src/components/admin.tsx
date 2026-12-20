@@ -25,6 +25,7 @@ import type { Category, Project, Settings, Theme } from "@/lib/data";
 import { TAG_SUGGESTIONS } from "@/lib/data";
 import { StorefrontPreview } from "./mockup";
 import { MockupImageField } from "./mockup-image-field";
+import { ImageUploadButton } from "./image-upload-button";
 import { ThemeToggle } from "./theme-toggle";
 
 interface Props {
@@ -91,6 +92,8 @@ export function AdminDashboard({
   const [importMsg, setImportMsg] = useState("");
   const [settingsMsg, setSettingsMsg] = useState("");
   const [photoError, setPhotoError] = useState(false);
+  const [uploadsInProgress, setUploadsInProgress] = useState(0);
+  const onUploadBusyChange = (uploading: boolean) => setUploadsInProgress(count => Math.max(0, count + (uploading ? 1 : -1)));
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [previousSettings, setPreviousSettings] = useState(settings);
@@ -454,14 +457,15 @@ export function AdminDashboard({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <label className="grid min-w-0 grid-cols-1 gap-1.5">
-                      <span className="text-[12px] font-semibold text-[color:var(--muted)]">URL de la photo du fondateur</span>
-                      <input value={settingsDraft.founderPhoto} onChange={(e) => { setSettingsDraft({ ...settingsDraft, founderPhoto: e.target.value }); setPhotoError(false); }} placeholder="https://…" className="w-full rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
-                    </label>
+                    <label className="block text-[12px] font-semibold text-[color:var(--muted)]" htmlFor="founder-photo-url">URL de la photo du fondateur</label>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <input id="founder-photo-url" type="url" value={settingsDraft.founderPhoto} onChange={(e) => { setSettingsDraft({ ...settingsDraft, founderPhoto: e.target.value }); setPhotoError(false); }} placeholder="https://…" className="min-w-0 flex-1 basis-40 rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
+                      <ImageUploadButton label="du fondateur" onBusyChange={onUploadBusyChange} onUploaded={(url) => { setSettingsDraft(current => ({ ...current, founderPhoto: url })); setPhotoError(false); }} />
+                    </div>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {settingsDraft.founderPhoto && <button type="button" onClick={() => { setSettingsDraft({ ...settingsDraft, founderPhoto: "" }); setPhotoError(false); }} className="rounded-full px-2 py-2 text-[12px] font-medium text-[color:var(--muted)] hover:text-[color:var(--danger)]">Retirer</button>}
                     </div>
-                    <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--muted)]">Utilisez une URL publique HTTPS (Supabase Storage, ImgBB ou R2).</p>
+                    <p className="mt-2 text-[11px] leading-relaxed text-[color:var(--muted)]">PNG, JPG ou WebP · 5 Mo maximum. Ou collez une URL publique HTTPS.</p>
                   </div>
                 </div>
                 <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -505,10 +509,10 @@ export function AdminDashboard({
                 <textarea rows={2} value={settingsDraft.heroSubAr} onChange={(e) => setSettingsDraft({ ...settingsDraft, heroSubAr: e.target.value })} className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
               </label>
               {settingsMsg && <p role="status" className="rounded-xl bg-[var(--success-bg)] px-3 py-2 text-[12px] text-[color:var(--success-text)]">{settingsMsg}</p>}
-              <button onClick={async () => {
+              <button disabled={uploadsInProgress > 0} onClick={async () => {
                 const saved = await onSaveSettings(settingsDraft);
                 setSettingsMsg(saved ? "Réglages enregistrés ✓" : "Impossible d’enregistrer les réglages. Vérifiez les URL.");
-              }} className="mt-2 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)]">
+              }} className="mt-2 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-40">
                 Enregistrer les réglages
               </button>
             </div>
@@ -576,6 +580,7 @@ export function AdminDashboard({
                     device="desktop"
                     project={editing}
                     color={categories.find((c) => c.id === editing.categoryId)?.color ?? "#111827"}
+                    onBusyChange={onUploadBusyChange}
                     onChange={(value) => setEditing((current) => current && current.id === editing.id ? { ...current, desktopImageUrl: value } : current)}
                   />
                   <MockupImageField
@@ -583,6 +588,7 @@ export function AdminDashboard({
                     device="mobile"
                     project={editing}
                     color={categories.find((c) => c.id === editing.categoryId)?.color ?? "#111827"}
+                    onBusyChange={onUploadBusyChange}
                     onChange={(value) => setEditing((current) => current && current.id === editing.id ? { ...current, mobileImageUrl: value } : current)}
                   />
                 </div>
@@ -638,7 +644,7 @@ export function AdminDashboard({
 
               {projectError && <p role="alert" className="rounded-xl bg-[var(--danger-bg)] px-3 py-2.5 text-[12px] leading-relaxed text-[color:var(--danger)]">{projectError}</p>}
               <div className="flex gap-2 pt-1">
-                <button onClick={saveProject} disabled={!editing.name.trim()} className="flex-1 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:opacity-40">
+                <button onClick={saveProject} disabled={!editing.name.trim() || uploadsInProgress > 0} className="flex-1 rounded-full bg-[var(--accent)] py-3.5 text-sm font-semibold text-[color:var(--on-accent)] transition hover:bg-[var(--accent-hover)] disabled:opacity-40">
                   Enregistrer
                 </button>
                 <button onClick={() => setEditing(null)} className="rounded-full border border-[color:var(--line)] px-6 py-3.5 text-sm font-semibold transition hover:border-[color:var(--text)]">
