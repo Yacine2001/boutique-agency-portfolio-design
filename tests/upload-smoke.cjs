@@ -45,11 +45,15 @@ function req(file, cookie, origin = 'https://example.test') {
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   const missingKey = await upload.POST(req(good, cookie));
   assert.equal(missingKey.status, 500);
-  assert.equal((await missingKey.json()).projectHost, 'storage.example.test');
+  const missingKeyBody = await missingKey.json();
+  assert.equal(missingKeyBody.projectHost, 'storage.example.test');
+  assert.equal(missingKeyBody.bucket, 'portfolio-mockups');
   process.env.SUPABASE_SERVICE_ROLE_KEY = '  test-only-service-key  ';
   const invalidFile = await upload.POST(req(new File(['not an image'], 'fake.png', { type: 'image/png' }), cookie));
   assert.equal(invalidFile.status, 400);
-  assert.equal((await invalidFile.json()).projectHost, 'storage.example.test');
+  const invalidFileBody = await invalidFile.json();
+  assert.equal(invalidFileBody.projectHost, 'storage.example.test');
+  assert.equal(invalidFileBody.bucket, 'portfolio-mockups');
   assert.equal((await upload.POST(req(new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' }), cookie))).status, 413);
   bucketIsPublic = false;
   assert.equal((await upload.POST(req(good, cookie))).status, 500);
@@ -66,6 +70,7 @@ function req(file, cookie, origin = 'https://example.test') {
     const payload = await failed.json();
     assert.equal(payload.details, step === 'network' ? 'Storage network unavailable for [redacted]' : 'Storage unavailable for [redacted]');
     assert.equal(payload.projectHost, 'storage.example.test');
+    assert.equal(payload.bucket, 'portfolio-mockups');
     assert.ok(!JSON.stringify(payload).includes('test-only-service-key'));
     if (step !== 'network') assert.equal(payload.status, 503);
     assert.equal(errors.at(-1)[0], 'Supabase upload error:');
@@ -86,6 +91,7 @@ function req(file, cookie, origin = 'https://example.test') {
   const signError = await failedSign.json();
   assert.equal(signError.status, 503);
   assert.equal(signError.projectHost, 'storage.example.test');
+  assert.equal(signError.bucket, 'portfolio-mockups');
   failAt = '';
   const signed = await upload.POST(signRequest(largeMetadata));
   assert.equal(signed.status, 200);
@@ -103,7 +109,9 @@ function req(file, cookie, origin = 'https://example.test') {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'not a URL';
   const invalidUrl = await upload.POST(req(good, cookie));
   assert.equal(invalidUrl.status, 500);
-  assert.equal((await invalidUrl.json()).projectHost, null);
+  const invalidUrlBody = await invalidUrl.json();
+  assert.equal(invalidUrlBody.projectHost, null);
+  assert.equal(invalidUrlBody.bucket, 'portfolio-mockups');
   process.env.NEXT_PUBLIC_SUPABASE_URL = ' https://storage.example.test/// ';
   const fallbackResult = await upload.POST(req(good, cookie));
   assert.equal(fallbackResult.status, 200);
