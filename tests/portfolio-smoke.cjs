@@ -10,6 +10,9 @@ mem.public.none(readFileSync('supabase/migrations/001_portfolio_init.sql', 'utf8
 const { Pool } = mem.adapters.createPg();
 class TestPool extends Pool {
   async query(config, params) {
+    // Named statements survive only on a single backend and are unsafe with
+    // transaction poolers that do not support prepared statement tracking.
+    if (typeof config === 'object') assert.equal(config.name, undefined, 'queries must not use named prepared statements');
     const array = typeof config === 'object' && config.rowMode === 'array';
     const result = await super.query(array ? { ...config, rowMode: undefined, types: undefined } : config, params);
     if (array) result.rows = result.rows.map(row => Object.values(row).map(value => value instanceof Date ? value.toISOString() : value));
