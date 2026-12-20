@@ -69,11 +69,11 @@ export function AboutSection({ settings, lang, onSeeWork }: { settings: Settings
 
           <div className="mt-7 grid grid-cols-1 gap-2 sm:grid-cols-3">
             {[
-              { icon: Layers3, value: "+8", label: t.aboutProjects },
-              { icon: MapPin, value: "58", label: t.aboutWilayas },
-              { icon: MessageCircle, value: "WhatsApp", label: t.aboutSupport },
+              { id: 1, icon: Layers3, value: settings.stat1Value, label: lang === "en" ? settings.stat1LabelEn : lang === "ar" ? settings.stat1LabelAr : settings.stat1LabelFr },
+              { id: 2, icon: MapPin, value: settings.stat2Value, label: lang === "en" ? settings.stat2LabelEn : lang === "ar" ? settings.stat2LabelAr : settings.stat2LabelFr },
+              { id: 3, icon: MessageCircle, value: settings.stat3Value, label: lang === "en" ? settings.stat3LabelEn : lang === "ar" ? settings.stat3LabelAr : settings.stat3LabelFr },
             ].map((item) => (
-              <div key={item.label} className="flex items-center gap-3 rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3.5 py-3 sm:flex-col sm:items-start sm:gap-2">
+              <div key={item.id} className="flex items-center gap-3 rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3.5 py-3 sm:flex-col sm:items-start sm:gap-2">
                 <item.icon className="h-4 w-4 shrink-0 text-[color:var(--accent)]" />
                 <div className="flex min-w-0 items-center gap-2 sm:block">
                   <span className="block font-display text-[14px] font-bold text-[color:var(--text)]" dir="auto">{item.value}</span>

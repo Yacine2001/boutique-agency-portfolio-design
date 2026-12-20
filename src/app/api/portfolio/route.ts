@@ -1,7 +1,7 @@
 import { getDb } from "@/db";
 import { categories, projects, studioSettings } from "@/db/schema";
 import { asc, eq } from "drizzle-orm";
-import { DEFAULT_SETTINGS } from "@/lib/data";
+import { settingsOutput } from "@/server/portfolio";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function GET() {
     return Response.json({
       categories: cats.map(c => ({ id: c.id, labelFr: c.nameFr, labelEn: c.nameEn, labelAr: c.nameAr || c.nameFr, color: c.color })),
       projects: items.map(p => ({ id: p.id, name: p.name, categoryId: p.categoryId || "", shortDesc: p.shortDescription, fullDetails: p.fullDetails, liveUrl: p.liveUrl, desktopImageUrl: p.desktopImageUrl, mobileImageUrl: p.mobileImageUrl, tags: p.features, featured: p.isFeatured, published: p.isPublished, order: p.sortOrder, courier: p.courier })),
-      settings: s ? { studioName: s.studioName, whatsapp: s.whatsapp, instagram: s.instagram, email: s.email, heroTitleFr: s.heroHeadline, heroTitleEn: s.heroHeadlineEn, heroTitleAr: s.heroHeadlineAr, heroSubFr: s.heroSubheadline, heroSubEn: s.heroSubheadlineEn, heroSubAr: s.heroSubheadlineAr, founderPhoto: s.founderPhotoUrl, founderName: s.founderName, founderRole: s.founderRole, aboutHeadlineFr: s.aboutHeadline, aboutHeadlineEn: s.aboutHeadlineEn, aboutHeadlineAr: s.aboutHeadlineAr, aboutBioFr: s.aboutBio, aboutBioEn: s.aboutBioEn, aboutBioAr: s.aboutBioAr } : DEFAULT_SETTINGS,
+      settings: settingsOutput(s),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Failed to load portfolio", error);

@@ -508,6 +508,34 @@ export function AdminDashboard({
                 <span className="text-[12px] font-semibold text-[color:var(--muted)]">Sous-titre hero — AR</span>
                 <textarea rows={2} value={settingsDraft.heroSubAr} onChange={(e) => setSettingsDraft({ ...settingsDraft, heroSubAr: e.target.value })} className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
               </label>
+              <section aria-labelledby="statistics-heading" className="mt-3 border-t border-[color:var(--line)] pt-5">
+                <h4 id="statistics-heading" className="font-display text-[15px] font-bold">Statistiques / Points forts</h4>
+                <p className="mt-1 text-[12px] text-[color:var(--muted)]">Personnalisez les trois chiffres et leurs libellés.</p>
+                <div className="mt-4 grid gap-3">
+                  {([
+                    { number: 1, value: "stat1Value", fr: "stat1LabelFr", en: "stat1LabelEn", ar: "stat1LabelAr" },
+                    { number: 2, value: "stat2Value", fr: "stat2LabelFr", en: "stat2LabelEn", ar: "stat2LabelAr" },
+                    { number: 3, value: "stat3Value", fr: "stat3LabelFr", en: "stat3LabelEn", ar: "stat3LabelAr" },
+                  ] as const).map((stat) => (
+                    <fieldset key={stat.number} className="min-w-0 rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] p-3.5">
+                      <legend className="px-1 text-[11px] font-bold text-[color:var(--muted)]">Point fort {stat.number}</legend>
+                      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                        {([
+                          { key: stat.value, label: "Valeur", rtl: false },
+                          { key: stat.fr, label: "Libellé FR", rtl: false },
+                          { key: stat.en, label: "Libellé EN", rtl: false },
+                          { key: stat.ar, label: "Libellé AR", rtl: true },
+                        ] as const).map((field) => (
+                          <label key={field.key} className="grid min-w-0 gap-1">
+                            <span className="text-[11px] font-semibold text-[color:var(--muted)]">{field.label}</span>
+                            <input dir={field.rtl ? "rtl" : "auto"} value={settingsDraft[field.key]} onChange={(event) => setSettingsDraft({ ...settingsDraft, [field.key]: event.target.value })} className="min-w-0 rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[color:var(--text)]" />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ))}
+                </div>
+              </section>
               {settingsMsg && <p role="status" className="rounded-xl bg-[var(--success-bg)] px-3 py-2 text-[12px] text-[color:var(--success-text)]">{settingsMsg}</p>}
               <button disabled={uploadsInProgress > 0} onClick={async () => {
                 const saved = await onSaveSettings(settingsDraft);

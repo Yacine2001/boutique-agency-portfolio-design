@@ -26,6 +26,8 @@ const session = require('../src/app/api/admin/session/route.ts');
 const projectRoute = require('../src/app/api/admin/projects/route.ts');
 const projectIdRoute = require('../src/app/api/admin/projects/[id]/route.ts');
 const publicRoute = require('../src/app/api/portfolio/route.ts');
+const settingsRoute = require('../src/app/api/admin/settings/route.ts');
+const { DEFAULT_SETTINGS } = require('../src/lib/data.ts');
 const password = randomBytes(32).toString('hex');
 process.env.ADMIN_PASSWORD = password;
 function request(path, method = 'GET', body, cookie, origin = 'https://example.test') {
@@ -34,6 +36,8 @@ function request(path, method = 'GET', body, cookie, origin = 'https://example.t
 (async () => {
   const categories = await portfolio.read('categories'), projects = await portfolio.read('projects'), settings = await portfolio.read('settings');
   assert.ok(categories.length && projects.length && settings.studioName, 'starter data');
+  const statKeys = Array.from({ length: 3 }, (_, index) => ['Value', 'LabelFr', 'LabelEn', 'LabelAr'].map(suffix => `stat${index + 1}${suffix}`)).flat();
+  for (const key of statKeys) assert.equal(settings[key], DEFAULT_SETTINGS[key], `default ${key}`);
   assert.equal((await projectRoute.GET(request('/api/admin/projects'))).status, 401);
   assert.equal((await login.POST(request('/api/admin/login', 'POST', { password: 'incorrect' }))).status, 401);
   assert.equal((await login.POST(request('/api/admin/login', 'POST', { password }, undefined, 'https://evil.test'))).status, 403);
@@ -49,8 +53,17 @@ function request(path, method = 'GET', body, cookie, origin = 'https://example.t
   const publicAfter = await (await publicRoute.GET()).json();
   assert.ok(publicAfter.projects.some(p => p.id === 'test-p'), 'published item should appear publicly');
   await portfolio.create('categories', { id: 'test-cat', labelFr: 'Test', labelEn: 'Test' });
-  await portfolio.writeSettings({ ...settings, studioName: 'Updated' });
-  assert.equal((await portfolio.read('settings')).studioName, 'Updated');
+  const changed = { ...settings, studioName: 'Updated' };
+  for (const key of statKeys) changed[key] = `updated ${key} العربية`;
+  assert.equal((await settingsRoute.PUT(request('/api/admin/settings', 'PUT', { ...changed, stat1Value: 123 }, cookie))).status, 400);
+  assert.equal((await settingsRoute.PUT(request('/api/admin/settings', 'PUT', changed, cookie))).status, 200);
+  const adminSettings = await (await settingsRoute.GET(request('/api/admin/settings', 'GET', undefined, cookie))).json();
+  const publicSettings = (await (await publicRoute.GET()).json()).settings;
+  for (const key of statKeys) {
+    assert.equal(adminSettings[key], changed[key], `admin round trip ${key}`);
+    assert.equal(publicSettings[key], changed[key], `public round trip ${key}`);
+  }
+  assert.equal(adminSettings.studioName, 'Updated');
   assert.equal((await projectIdRoute.DELETE(request('/api/admin/projects/test-p', 'DELETE', undefined, cookie), { params: Promise.resolve({ id: 'test-p' }) })).status, 200);
   await portfolio.remove('categories', 'test-cat');
   console.log('Portfolio smoke tests passed (in-memory database; RLS not tested).');

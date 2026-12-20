@@ -55,6 +55,18 @@ export interface Settings {
   aboutBioFr: string;
   aboutBioEn: string;
   aboutBioAr: string;
+  stat1Value: string;
+  stat1LabelFr: string;
+  stat1LabelEn: string;
+  stat1LabelAr: string;
+  stat2Value: string;
+  stat2LabelFr: string;
+  stat2LabelEn: string;
+  stat2LabelAr: string;
+  stat3Value: string;
+  stat3LabelFr: string;
+  stat3LabelEn: string;
+  stat3LabelAr: string;
 }
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -220,6 +232,18 @@ export const DEFAULT_SETTINGS: Settings = {
   aboutBioFr: "Je suis Yacine Kouta, développeur web basé à Alger. J’aide les marques algériennes à transformer leurs visiteurs en vraies commandes grâce à une expérience FR/AR soignée, la livraison dans les 58 wilayas et un suivi publicitaire prêt à l’emploi.",
   aboutBioEn: "I’m Yacine Kouta, a web developer based in Algiers. I help Algerian brands turn visitors into real orders with thoughtful FR/AR experiences, delivery across 58 wilayas, and ad-ready tracking.",
   aboutBioAr: "أنا ياسين كوتة، مطور ويب من الجزائر العاصمة. أساعد العلامات الجزائرية على تحويل الزوار إلى طلبات حقيقية من خلال تجربة ثنائية اللغة FR/AR، والتوصيل إلى 58 ولاية، وتتبع إعلاني جاهز.",
+  stat1Value: "+8",
+  stat1LabelFr: "Boutiques & projets",
+  stat1LabelEn: "Stores & projects",
+  stat1LabelAr: "متاجر ومشاريع",
+  stat2Value: "58",
+  stat2LabelFr: "Wilayas intégrées",
+  stat2LabelEn: "Wilayas covered",
+  stat2LabelAr: "ولاية مدعومة",
+  stat3Value: "WhatsApp",
+  stat3LabelFr: "Support direct WhatsApp",
+  stat3LabelEn: "Direct WhatsApp support",
+  stat3LabelAr: "دعم مباشر عبر واتساب",
 };
 
 export const TAG_SUGGESTIONS = [
