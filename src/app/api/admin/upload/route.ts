@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { NextRequest, NextResponse } from "next/server";
 import { guard } from "@/server/auth";
 
@@ -26,13 +27,17 @@ async function storageResponseError(response: Response, serviceKey: string): Pro
   return new StorageResponseError(message, response.status, body);
 }
 
-function uploadError(error: unknown, message: string) {
-  console.error("Supabase upload error:", error);
-  const details = error instanceof Error ? error.message : String(error);
+function redact(value: string, serviceKey: string) {
+  return serviceKey ? value.replaceAll(serviceKey, "[redacted]") : value;
+}
+
+function uploadError(error: unknown, message: string, projectHost: string | null, serviceKey: string) {
+  console.error("Supabase upload error:", redact(inspect(error, { depth: null, maxStringLength: null, maxArrayLength: null }), serviceKey));
+  const details = redact(error instanceof Error ? error.message : String(error), serviceKey);
   const candidate = error && typeof error === "object" ? error as { status?: unknown; statusCode?: unknown } : null;
   const rawStatus = candidate?.status ?? candidate?.statusCode;
   const status = typeof rawStatus === "number" && Number.isInteger(rawStatus) ? rawStatus : undefined;
-  return NextResponse.json({ error: message, details, ...(status === undefined ? {} : { status }) }, { status: error instanceof StorageResponseError ? 502 : 500 });
+  return NextResponse.json({ error: message, details, projectHost, ...(status === undefined ? {} : { status }) }, { status: error instanceof StorageResponseError ? 502 : 500 });
 }
 
 function imageType(bytes: Uint8Array): { mime: string; extension: string } | null {
@@ -47,40 +52,42 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!supabaseUrl || !serviceKey) return NextResponse.json({ error: "SUPABASE_URL (ou NEXT_PUBLIC_SUPABASE_URL) et SUPABASE_SERVICE_ROLE_KEY doivent être configurés sur le serveur." }, { status: 500 });
+  let projectHost: string | null = null;
+  try { projectHost = redact(new URL(supabaseUrl).host, serviceKey) || null; } catch { /* No valid host is available. */ }
+  if (!supabaseUrl || !serviceKey) return NextResponse.json({ error: "SUPABASE_URL (ou NEXT_PUBLIC_SUPABASE_URL) et SUPABASE_SERVICE_ROLE_KEY doivent être configurés sur le serveur.", projectHost }, { status: 500 });
   let base: URL;
   try {
     base = new URL(supabaseUrl);
     if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) throw new Error("Invalid URL");
-  } catch { return NextResponse.json({ error: "SUPABASE_URL (ou NEXT_PUBLIC_SUPABASE_URL) doit être une URL HTTPS valide." }, { status: 500 }); }
+  } catch { return NextResponse.json({ error: "SUPABASE_URL (ou NEXT_PUBLIC_SUPABASE_URL) doit être une URL HTTPS valide.", projectHost }, { status: 500 }); }
   const contentType = req.headers.get("content-type")?.toLowerCase() || "";
   // Vercel's function body limit is below 5 MiB. For larger images, authorize a
   // one-use Storage upload; bucket limits must also enforce size and MIME types.
   if (contentType.startsWith("application/json")) {
     try {
       const declaredLength = Number(req.headers.get("content-length"));
-      if (declaredLength > 2048) return NextResponse.json({ error: "Requête trop volumineuse." }, { status: 413 });
+      if (declaredLength > 2048) return NextResponse.json({ error: "Requête trop volumineuse.", projectHost }, { status: 413 });
       const reader = req.body?.getReader();
-      if (!reader) return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+      if (!reader) return NextResponse.json({ error: "Requête invalide.", projectHost }, { status: 400 });
       const chunks: Uint8Array[] = []; let total = 0;
       while (true) {
         const { done, value } = await reader.read(); if (done) break;
         total += value.byteLength;
-        if (total > 2048) { await reader.cancel(); return NextResponse.json({ error: "Requête trop volumineuse." }, { status: 413 }); }
+        if (total > 2048) { await reader.cancel(); return NextResponse.json({ error: "Requête trop volumineuse.", projectHost }, { status: 413 }); }
         chunks.push(value);
       }
       const payload = JSON.parse(Buffer.concat(chunks.map(part => Buffer.from(part))).toString("utf8"));
-      if (!Number.isSafeInteger(payload.size) || payload.size <= 0 || payload.size > MAX_IMAGE_BYTES || !Array.isArray(payload.header) || payload.header.length > 12 || payload.header.length > payload.size || !payload.header.every((v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255)) return NextResponse.json({ error: "Image invalide ou trop volumineuse." }, { status: 400 });
+      if (!Number.isSafeInteger(payload.size) || payload.size <= 0 || payload.size > MAX_IMAGE_BYTES || !Array.isArray(payload.header) || payload.header.length > 12 || payload.header.length > payload.size || !payload.header.every((v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255)) return NextResponse.json({ error: "Image invalide ou trop volumineuse.", projectHost }, { status: 400 });
       const type = imageType(Uint8Array.from(payload.header));
-      if (!type || payload.mime !== type.mime) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP." }, { status: 400 });
+      if (!type || payload.mime !== type.mime) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP.", projectHost }, { status: 400 });
       const root = base.toString().replace(/\/$/, "");
       const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
       const bucket = await fetch(`${root}/storage/v1/bucket/${BUCKET}`, { headers, cache: "no-store" });
       if (!bucket.ok) throw await storageResponseError(bucket, serviceKey);
       const info = await bucket.json();
-      if (info.public !== true) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups doit être public." }, { status: 500 });
+      if (info.public !== true) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups doit être public.", projectHost }, { status: 500 });
       const safeTypes = ["image/png", "image/jpeg", "image/webp"];
-      if (!Number.isSafeInteger(info.file_size_limit) || info.file_size_limit < payload.size || info.file_size_limit > MAX_IMAGE_BYTES || !Array.isArray(info.allowed_mime_types) || !info.allowed_mime_types.includes(type.mime) || info.allowed_mime_types.some((v: unknown) => typeof v !== "string" || !safeTypes.includes(v))) return NextResponse.json({ error: "Pour les grands fichiers, limitez le bucket à 5 Mio et aux types image/png, image/jpeg et image/webp dans Supabase Storage." }, { status: 500 });
+      if (!Number.isSafeInteger(info.file_size_limit) || info.file_size_limit < payload.size || info.file_size_limit > MAX_IMAGE_BYTES || !Array.isArray(info.allowed_mime_types) || !info.allowed_mime_types.includes(type.mime) || info.allowed_mime_types.some((v: unknown) => typeof v !== "string" || !safeTypes.includes(v))) return NextResponse.json({ error: "Pour les grands fichiers, limitez le bucket à 5 Mio et aux types image/png, image/jpeg et image/webp dans Supabase Storage.", projectHost }, { status: 500 });
       const path = `${randomUUID()}.${type.extension}`;
       const signed = await fetch(`${root}/storage/v1/object/upload/sign/${BUCKET}/${path}`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: "{}" });
       if (!signed.ok) throw await storageResponseError(signed, serviceKey);
@@ -90,45 +97,45 @@ export async function POST(req: NextRequest) {
       if (signedUrl.origin !== base.origin || !signedUrl.searchParams.get("token")) throw new Error("Invalid signed upload URL");
       return NextResponse.json({ url: `${root}/storage/v1/object/public/${BUCKET}/${path}`, uploadUrl: signedUrl.toString() }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
-      return uploadError(error, "Impossible d’autoriser le transfert. Vérifiez la connexion à Supabase.");
+      return uploadError(error, "Impossible d’autoriser le transfert. Vérifiez la connexion à Supabase.", projectHost, serviceKey);
     }
   }
-  if (!contentType.startsWith("multipart/form-data;")) return NextResponse.json({ error: "Envoyez une image en multipart/form-data." }, { status: 400 });
+  if (!contentType.startsWith("multipart/form-data;")) return NextResponse.json({ error: "Envoyez une image en multipart/form-data.", projectHost }, { status: 400 });
   const length = Number(req.headers.get("content-length"));
-  if (length > MAX_FORM_BYTES) return NextResponse.json({ error: "L’image doit peser 5 Mo maximum." }, { status: 413 });
+  if (length > MAX_FORM_BYTES) return NextResponse.json({ error: "L’image doit peser 5 Mo maximum.", projectHost }, { status: 413 });
   try {
     // Limit the stream before parsing, even if Content-Length is missing or false.
     const reader = req.body?.getReader();
-    if (!reader) return NextResponse.json({ error: "Image manquante." }, { status: 400 });
+    if (!reader) return NextResponse.json({ error: "Image manquante.", projectHost }, { status: 400 });
     const chunks: Uint8Array[] = [];
     let size = 0;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_FORM_BYTES) { await reader.cancel(); return NextResponse.json({ error: "L’image doit peser 5 Mo maximum." }, { status: 413 }); }
+      if (size > MAX_FORM_BYTES) { await reader.cancel(); return NextResponse.json({ error: "L’image doit peser 5 Mo maximum.", projectHost }, { status: 413 }); }
       chunks.push(value);
     }
     const body = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)));
     const form = await new Request(req.url, { method: "POST", headers: { "content-type": req.headers.get("content-type")! }, body }).formData();
     const entries = form.getAll("file");
     const file = entries[0];
-    if (entries.length !== 1 || !(file instanceof File)) return NextResponse.json({ error: "Sélectionnez un seul fichier image." }, { status: 400 });
-    if (!file.size || file.size > MAX_IMAGE_BYTES) return NextResponse.json({ error: "L’image doit peser entre 1 octet et 5 Mo." }, { status: 413 });
+    if (entries.length !== 1 || !(file instanceof File)) return NextResponse.json({ error: "Sélectionnez un seul fichier image.", projectHost }, { status: 400 });
+    if (!file.size || file.size > MAX_IMAGE_BYTES) return NextResponse.json({ error: "L’image doit peser entre 1 octet et 5 Mo.", projectHost }, { status: 413 });
     const bytes = new Uint8Array(await file.arrayBuffer());
     const type = imageType(bytes);
-    if (!type || file.type !== type.mime) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP." }, { status: 400 });
+    if (!type || file.type !== type.mime) return NextResponse.json({ error: "Format invalide. Utilisez une image PNG, JPG ou WebP.", projectHost }, { status: 400 });
     const root = base.toString().replace(/\/$/, "");
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
     const bucket = await fetch(`${root}/storage/v1/bucket/${BUCKET}`, { headers, cache: "no-store" });
     if (!bucket.ok) throw await storageResponseError(bucket, serviceKey);
     const bucketInfo = await bucket.json();
-    if (bucketInfo.public !== true) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups doit être public." }, { status: 500 });
+    if (bucketInfo.public !== true) return NextResponse.json({ error: "Le bucket Supabase portfolio-mockups doit être public.", projectHost }, { status: 500 });
     const path = `${randomUUID()}.${type.extension}`;
     const upload = await fetch(`${root}/storage/v1/object/${BUCKET}/${path}`, { method: "POST", headers: { ...headers, "content-type": type.mime, "x-upsert": "false" }, body: Buffer.from(bytes) });
     if (!upload.ok) throw await storageResponseError(upload, serviceKey);
     return NextResponse.json({ url: `${root}/storage/v1/object/public/${BUCKET}/${path}` }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    return uploadError(error, "Impossible de transférer l’image. Vérifiez le fichier et la connexion à Supabase.");
+    return uploadError(error, "Impossible de transférer l’image. Vérifiez le fichier et la connexion à Supabase.", projectHost, serviceKey);
   }
 }
