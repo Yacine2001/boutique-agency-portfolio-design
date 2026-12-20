@@ -14,7 +14,7 @@ export function AboutSection({ settings, lang, onSeeWork }: { settings: Settings
   const bio = lang === "en" ? settings.aboutBioEn : lang === "ar" ? settings.aboutBioAr : settings.aboutBioFr;
 
   return (
-    <section id="about" aria-labelledby="about-heading" className="scroll-mt-20 overflow-hidden border-b border-[color:var(--line)] bg-[var(--canvas)]">
+    <section id="about" aria-labelledby="about-heading" className="scroll-mt-20 overflow-hidden border-y border-[color:var(--line)] bg-[var(--surface)]">
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 sm:py-20 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] md:gap-14 lg:gap-20 lg:py-24">
         <div className="relative mx-auto w-full max-w-[410px] md:mx-0">
           <div className="founder-glow relative aspect-[4/4.65] overflow-hidden rounded-2xl border border-[color:var(--line)] bg-[var(--portrait-bg)]">

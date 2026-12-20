@@ -57,9 +57,6 @@ export interface Settings {
   aboutBioAr: string;
 }
 
-// Change this password to secure the Admin Dashboard.
-export const ADMIN_PASSWORD = "admin123";
-
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: "womens", labelFr: "Mode Femme", labelEn: "Women's Fashion", labelAr: "أزياء نسائية", color: "#DB2777" },
   { id: "abaya", labelFr: "Abaya & Couture", labelEn: "Abaya & Couture", labelAr: "عبايات وخياطة", color: "#111827" },

@@ -1,0 +1,54 @@
+// pg-mem is a fast smoke test, not a substitute for a real PostgreSQL/Supabase test.
+const { newDb } = require('pg-mem');
+const { readFileSync } = require('node:fs');
+const { randomBytes } = require('node:crypto');
+const assert = require('node:assert/strict');
+const { NextRequest } = require('next/server');
+const mem = newDb();
+// pg-mem does not implement Supabase RLS. Test policies against real Supabase separately.
+mem.public.none(readFileSync('supabase/migrations/001_portfolio_init.sql', 'utf8').replace(/^ALTER TABLE .* ENABLE ROW LEVEL SECURITY;$/gm, ''));
+const { Pool } = mem.adapters.createPg();
+class TestPool extends Pool {
+  async query(config, params) {
+    const array = typeof config === 'object' && config.rowMode === 'array';
+    const result = await super.query(array ? { ...config, rowMode: undefined, types: undefined } : config, params);
+    if (array) result.rows = result.rows.map(row => Object.values(row).map(value => value instanceof Date ? value.toISOString() : value));
+    return result;
+  }
+}
+globalThis.__arenaNextJsPostgresqlPool = new TestPool();
+const portfolio = require('../src/server/portfolio.ts');
+const login = require('../src/app/api/admin/login/route.ts');
+const session = require('../src/app/api/admin/session/route.ts');
+const projectRoute = require('../src/app/api/admin/projects/route.ts');
+const projectIdRoute = require('../src/app/api/admin/projects/[id]/route.ts');
+const publicRoute = require('../src/app/api/portfolio/route.ts');
+const password = randomBytes(32).toString('hex');
+process.env.ADMIN_PASSWORD = password;
+function request(path, method = 'GET', body, cookie, origin = 'https://example.test') {
+  return new NextRequest(`https://example.test${path}`, { method, headers: { host: 'example.test', origin, ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+}
+(async () => {
+  const categories = await portfolio.read('categories'), projects = await portfolio.read('projects'), settings = await portfolio.read('settings');
+  assert.ok(categories.length && projects.length && settings.studioName, 'starter data');
+  assert.equal((await projectRoute.GET(request('/api/admin/projects'))).status, 401);
+  assert.equal((await login.POST(request('/api/admin/login', 'POST', { password: 'incorrect' }))).status, 401);
+  assert.equal((await login.POST(request('/api/admin/login', 'POST', { password }, undefined, 'https://evil.test'))).status, 403);
+  const loginResponse = await login.POST(request('/api/admin/login', 'POST', { password }));
+  assert.equal(loginResponse.status, 200);
+  const cookie = loginResponse.headers.get('set-cookie').split(';')[0];
+  assert.equal((await (await session.GET(request('/api/admin/session', 'GET', undefined, cookie))).json()).authenticated, true);
+  assert.equal((await projectRoute.POST(request('/api/admin/projects', 'POST', { id: 'test-p', name: 'Test', desktopImageUrl: 'data:image/png;base64,abc' }, cookie))).status, 400);
+  assert.equal((await projectRoute.POST(request('/api/admin/projects', 'POST', { id: 'test-p', name: 'Test', published: false }, cookie))).status, 201);
+  const publicBefore = await (await publicRoute.GET()).json();
+  assert.ok(!publicBefore.projects.some(p => p.id === 'test-p'), 'draft must not appear publicly');
+  assert.equal((await projectIdRoute.PATCH(request('/api/admin/projects/test-p', 'PATCH', { published: true }, cookie), { params: Promise.resolve({ id: 'test-p' }) })).status, 200);
+  const publicAfter = await (await publicRoute.GET()).json();
+  assert.ok(publicAfter.projects.some(p => p.id === 'test-p'), 'published item should appear publicly');
+  await portfolio.create('categories', { id: 'test-cat', labelFr: 'Test', labelEn: 'Test' });
+  await portfolio.writeSettings({ ...settings, studioName: 'Updated' });
+  assert.equal((await portfolio.read('settings')).studioName, 'Updated');
+  assert.equal((await projectIdRoute.DELETE(request('/api/admin/projects/test-p', 'DELETE', undefined, cookie), { params: Promise.resolve({ id: 'test-p' }) })).status, 200);
+  await portfolio.remove('categories', 'test-cat');
+  console.log('Portfolio smoke tests passed (in-memory database; RLS not tested).');
+})().catch(error => { console.error(error); process.exitCode = 1; });
