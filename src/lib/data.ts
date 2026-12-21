@@ -36,6 +36,8 @@ export function normalizeProject(project: Partial<Project> & { imageUrl?: string
 }
 
 export interface Settings {
+  logoUrl: string;
+  faviconUrl: string;
   studioName: string;
   whatsapp: string;
   instagram: string;
@@ -209,6 +211,8 @@ export const DEFAULT_PROJECTS: Project[] = [
 ];
 
 export const DEFAULT_SETTINGS: Settings = {
+  logoUrl: "",
+  faviconUrl: "",
   studioName: "YK Web Studio",
   whatsapp: "213550000000",
   instagram: "yk.webstudio",
