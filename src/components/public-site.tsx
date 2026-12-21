@@ -22,12 +22,12 @@ import {
   Sparkles,
 } from "lucide-react";
 
-function BrandMark({ logoUrl }: { logoUrl: string }) {
+function BrandMark({ logoUrl, location }: { logoUrl: string; location: "nav" | "footer" }) {
   const [failedUrl, setFailedUrl] = useState("");
-  return <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--strong)] font-display text-[11px] font-bold text-white">
+  return <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[var(--strong)] font-display text-[11px] font-bold text-white ${location === "nav" ? "h-10 w-10 md:h-11 md:w-11" : "h-12 w-12"}`}>
     {logoUrl && failedUrl !== logoUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={logoUrl} alt="" className="h-full w-full object-contain" onError={() => setFailedUrl(logoUrl)} />
+      <img src={logoUrl} alt="" className="h-full w-full scale-110 object-contain" onError={() => setFailedUrl(logoUrl)} />
     ) : "YK"}
   </span>;
 }
@@ -144,7 +144,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
       <header className="sticky top-0 z-40 border-b border-[color:var(--line)] bg-[var(--nav-bg)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
           <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex shrink-0 items-center gap-2">
-            <BrandMark logoUrl={settings.logoUrl} />
+            <BrandMark logoUrl={settings.logoUrl} location="nav" />
             <span className="hidden max-w-[95px] truncate font-display text-[13px] font-semibold tracking-tight min-[360px]:block sm:max-w-[150px] sm:text-[15px]">{settings.studioName}</span>
           </button>
 
@@ -580,7 +580,7 @@ export function PublicSite({ lang, setLang, theme, onToggleTheme, categories, pr
       <footer className="border-t border-[color:var(--line)] bg-[var(--surface)]">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-[12px] text-[color:var(--muted)] sm:flex-row sm:px-6">
           <div className="flex items-center gap-2">
-            <BrandMark logoUrl={settings.logoUrl} />
+            <BrandMark logoUrl={settings.logoUrl} location="footer" />
             <span>© {new Date().getFullYear()} {settings.studioName} — {t.footerRights}</span>
           </div>
           <div className="flex items-center gap-4">
