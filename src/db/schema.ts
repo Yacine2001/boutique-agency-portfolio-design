@@ -17,6 +17,7 @@ export const projects = pgTable("projects", {
   sortOrder: integer("sort_order").notNull().default(0), createdAt: createdAt(), updatedAt: updatedAt(),
 });
 export const studioSettings = pgTable("studio_settings", {
+  logoUrl: text("logo_url"), faviconUrl: text("favicon_url"),
   id: integer("id").primaryKey().default(1), studioName: text("studio_name").notNull().default(""),
   heroHeadline: text("hero_headline").notNull().default(""), heroSubheadline: text("hero_subheadline").notNull().default(""),
   heroHeadlineEn: text("hero_headline_en").notNull().default(""), heroHeadlineAr: text("hero_headline_ar").notNull().default(""),

@@ -5,12 +5,13 @@ import { asc, eq } from "drizzle-orm";
 
 export type Kind = "projects" | "categories" | "settings";
 type Value = string | number | boolean | string[] | null;
-type Rule = "text" | "required" | "id" | "url" | "integer" | "bool" | "tags" | "color" | "category";
+type Rule = "text" | "required" | "id" | "url" | "integer" | "bool" | "tags" | "color" | "category" | "brandingUrl";
 const projectRules: Record<string, [string, Rule]> = {
   id: ["id", "id"], name: ["name", "required"], categoryId: ["categoryId", "category"], shortDesc: ["shortDescription", "text"], fullDetails: ["fullDetails", "text"], liveUrl: ["liveUrl", "url"], desktopImageUrl: ["desktopImageUrl", "url"], mobileImageUrl: ["mobileImageUrl", "url"], tags: ["features", "tags"], featured: ["isFeatured", "bool"], published: ["isPublished", "bool"], order: ["sortOrder", "integer"], courier: ["courier", "text"],
 };
 const categoryRules: Record<string, [string, Rule]> = { id: ["id", "id"], labelFr: ["nameFr", "required"], labelEn: ["nameEn", "required"], labelAr: ["nameAr", "text"], color: ["color", "color"] };
 const settingsRules: Record<string, [string, Rule]> = {
+  logoUrl: ["logoUrl", "brandingUrl"], faviconUrl: ["faviconUrl", "brandingUrl"],
   studioName: ["studioName", "text"], whatsapp: ["whatsapp", "text"], instagram: ["instagram", "text"], email: ["email", "text"],
   stat1Value: ["stat1Value", "text"],
   stat1LabelFr: ["stat1LabelFr", "text"],
@@ -40,11 +41,12 @@ export function validate(kind: Kind, input: unknown, partial = false): Record<st
     if (rule === "bool") { if (typeof v !== "boolean") throw new InputError(`${key} must be a boolean.`); out[column] = v; continue; }
     if (rule === "integer") { if (!Number.isSafeInteger(v) || (v as number) < -2147483648 || (v as number) > 2147483647) throw new InputError(`${key} must be an integer.`); out[column] = v as number; continue; }
     if (rule === "tags") { if (!Array.isArray(v) || v.length > 100 || v.some(x => typeof x !== "string" || x.length > 200)) throw new InputError("Invalid features."); out[column] = v; continue; }
-    if (typeof v !== "string" || v.length > (rule === "url" ? 2048 : 10000)) throw new InputError(`${key} must be a valid string.`);
+    if (rule === "brandingUrl" && (v === null || v === "")) { out[column] = null; continue; }
+    if (typeof v !== "string" || v.length > (rule === "url" || rule === "brandingUrl" ? 2048 : 10000)) throw new InputError(`${key} must be a valid string.`);
     if ((rule === "required" || rule === "id") && !v.trim()) throw new InputError(`${key} is required.`);
     if ((rule === "id" || rule === "category") && v && !/^[a-zA-Z0-9_-]{1,100}$/.test(v)) throw new InputError(`Invalid ${key}.`);
     if (rule === "color" && !/^#[0-9a-fA-F]{6}$/.test(v)) throw new InputError("Invalid color.");
-    if (rule === "url" && v) { try { const u = new URL(v); if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) throw new Error(); } catch { throw new InputError(`${key} must be a public http(s) URL, not a data URL.`); } }
+    if ((rule === "url" || rule === "brandingUrl") && v && !(rule === "brandingUrl" && key === "faviconUrl" && v === "/icon.png")) { try { const u = new URL(v); if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) throw new Error(); } catch { throw new InputError(`${key} must be a public http(s) URL, not a data URL.`); } }
     out[column] = rule === "category" && !v ? null : v;
   }
   if (kind === "categories" && out.id) out.slug = out.id;
@@ -54,7 +56,7 @@ export function validate(kind: Kind, input: unknown, partial = false): Record<st
 export function categoryOutput(c: typeof categories.$inferSelect): Category { return { id: c.id, labelFr: c.nameFr, labelEn: c.nameEn, labelAr: c.nameAr || "", color: c.color }; }
 export function projectOutput(p: typeof projects.$inferSelect): Project { return { id: p.id, name: p.name, categoryId: p.categoryId || "", shortDesc: p.shortDescription, fullDetails: p.fullDetails, liveUrl: p.liveUrl, desktopImageUrl: p.desktopImageUrl, mobileImageUrl: p.mobileImageUrl, tags: p.features, featured: p.isFeatured, published: p.isPublished, order: p.sortOrder, courier: p.courier }; }
 export function settingsOutput(s?: typeof studioSettings.$inferSelect): Settings {
-  return s ? { studioName: s.studioName, whatsapp: s.whatsapp, instagram: s.instagram, email: s.email, heroTitleFr: s.heroHeadline, heroTitleEn: s.heroHeadlineEn, heroTitleAr: s.heroHeadlineAr, heroSubFr: s.heroSubheadline, heroSubEn: s.heroSubheadlineEn, heroSubAr: s.heroSubheadlineAr, founderPhoto: s.founderPhotoUrl, founderName: s.founderName, founderRole: s.founderRole, aboutHeadlineFr: s.aboutHeadline, aboutHeadlineEn: s.aboutHeadlineEn, aboutHeadlineAr: s.aboutHeadlineAr, aboutBioFr: s.aboutBio, aboutBioEn: s.aboutBioEn, aboutBioAr: s.aboutBioAr, stat1Value: s.stat1Value ?? DEFAULT_SETTINGS.stat1Value, stat1LabelFr: s.stat1LabelFr ?? DEFAULT_SETTINGS.stat1LabelFr, stat1LabelEn: s.stat1LabelEn ?? DEFAULT_SETTINGS.stat1LabelEn, stat1LabelAr: s.stat1LabelAr ?? DEFAULT_SETTINGS.stat1LabelAr, stat2Value: s.stat2Value ?? DEFAULT_SETTINGS.stat2Value, stat2LabelFr: s.stat2LabelFr ?? DEFAULT_SETTINGS.stat2LabelFr, stat2LabelEn: s.stat2LabelEn ?? DEFAULT_SETTINGS.stat2LabelEn, stat2LabelAr: s.stat2LabelAr ?? DEFAULT_SETTINGS.stat2LabelAr, stat3Value: s.stat3Value ?? DEFAULT_SETTINGS.stat3Value, stat3LabelFr: s.stat3LabelFr ?? DEFAULT_SETTINGS.stat3LabelFr, stat3LabelEn: s.stat3LabelEn ?? DEFAULT_SETTINGS.stat3LabelEn, stat3LabelAr: s.stat3LabelAr ?? DEFAULT_SETTINGS.stat3LabelAr } : DEFAULT_SETTINGS;
+  return s ? { logoUrl: s.logoUrl ?? "", faviconUrl: s.faviconUrl ?? "", studioName: s.studioName, whatsapp: s.whatsapp, instagram: s.instagram, email: s.email, heroTitleFr: s.heroHeadline, heroTitleEn: s.heroHeadlineEn, heroTitleAr: s.heroHeadlineAr, heroSubFr: s.heroSubheadline, heroSubEn: s.heroSubheadlineEn, heroSubAr: s.heroSubheadlineAr, founderPhoto: s.founderPhotoUrl, founderName: s.founderName, founderRole: s.founderRole, aboutHeadlineFr: s.aboutHeadline, aboutHeadlineEn: s.aboutHeadlineEn, aboutHeadlineAr: s.aboutHeadlineAr, aboutBioFr: s.aboutBio, aboutBioEn: s.aboutBioEn, aboutBioAr: s.aboutBioAr, stat1Value: s.stat1Value ?? DEFAULT_SETTINGS.stat1Value, stat1LabelFr: s.stat1LabelFr ?? DEFAULT_SETTINGS.stat1LabelFr, stat1LabelEn: s.stat1LabelEn ?? DEFAULT_SETTINGS.stat1LabelEn, stat1LabelAr: s.stat1LabelAr ?? DEFAULT_SETTINGS.stat1LabelAr, stat2Value: s.stat2Value ?? DEFAULT_SETTINGS.stat2Value, stat2LabelFr: s.stat2LabelFr ?? DEFAULT_SETTINGS.stat2LabelFr, stat2LabelEn: s.stat2LabelEn ?? DEFAULT_SETTINGS.stat2LabelEn, stat2LabelAr: s.stat2LabelAr ?? DEFAULT_SETTINGS.stat2LabelAr, stat3Value: s.stat3Value ?? DEFAULT_SETTINGS.stat3Value, stat3LabelFr: s.stat3LabelFr ?? DEFAULT_SETTINGS.stat3LabelFr, stat3LabelEn: s.stat3LabelEn ?? DEFAULT_SETTINGS.stat3LabelEn, stat3LabelAr: s.stat3LabelAr ?? DEFAULT_SETTINGS.stat3LabelAr } : DEFAULT_SETTINGS;
 }
 export async function read(kind: Kind) {
   const db = getDb();

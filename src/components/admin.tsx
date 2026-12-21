@@ -508,6 +508,33 @@ export function AdminDashboard({
                 <span className="text-[12px] font-semibold text-[color:var(--muted)]">Sous-titre hero — AR</span>
                 <textarea rows={2} value={settingsDraft.heroSubAr} onChange={(e) => setSettingsDraft({ ...settingsDraft, heroSubAr: e.target.value })} className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] px-3.5 py-3 text-sm" />
               </label>
+              <section aria-labelledby="branding-heading" className="mt-3 border-t border-[color:var(--line)] pt-5">
+                <h4 id="branding-heading" className="font-display text-[15px] font-bold">Identité visuelle / Branding</h4>
+                <div className="mt-4 grid gap-4">
+                  {([
+                    { key: "logoUrl", title: "Brand Logo", label: "du logo", hint: "PNG, JPG ou WebP.", fallback: "YK" },
+                    { key: "faviconUrl", title: "Favicon / Icône d’onglet", label: "du favicon", hint: "Image carrée PNG, JPG ou WebP ; 512 × 512 recommandé.", fallback: "" },
+                  ] as const).map((field) => (
+                    <div key={field.key} className="rounded-xl border border-[color:var(--line)] bg-[var(--canvas)] p-3.5">
+                      <label htmlFor={field.key} className="text-[12px] font-semibold">{field.title}</label>
+                      <p className="mt-1 text-[11px] text-[color:var(--muted)]">{field.hint}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <span className={field.key === "faviconUrl" ? "flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[var(--surface)]" : "flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[var(--strong)] font-bold text-white"}>
+                          {settingsDraft[field.key] || field.key === "faviconUrl" ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={settingsDraft[field.key] || settingsDraft.logoUrl || "/icon.png"} alt={`Aperçu ${field.title}`} className={field.key === "faviconUrl" ? "h-4 w-4 object-contain" : "h-full w-full object-contain"} />
+                          ) : field.fallback}
+                        </span>
+                        <input id={field.key} type="url" value={settingsDraft[field.key] === "/icon.png" ? "" : settingsDraft[field.key]} onChange={event => setSettingsDraft(current => ({ ...current, [field.key]: event.target.value }))} placeholder="https://…" className="min-w-0 flex-1 basis-40 rounded-xl border border-[color:var(--line)] bg-[var(--surface)] px-3 py-2.5 text-[13px]" />
+                        <ImageUploadButton label={field.label} onBusyChange={onUploadBusyChange} onUploaded={url => setSettingsDraft(current => ({ ...current, [field.key]: url }))} />
+                        <button type="button" onClick={() => setSettingsDraft(current => ({ ...current, [field.key]: field.key === "faviconUrl" ? "/icon.png" : "" }))} className="rounded-full px-2 py-2 text-[12px] text-[color:var(--muted)] hover:text-[color:var(--text)]">Réinitialiser</button>
+                        {field.key === "faviconUrl" && <button type="button" disabled={!settingsDraft.logoUrl} onClick={() => setSettingsDraft(current => ({ ...current, faviconUrl: current.logoUrl }))} className="rounded-full border border-[color:var(--line)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50">Utiliser le logo</button>}
+                      </div>
+                      {field.key === "faviconUrl" && settingsDraft.faviconUrl === "/icon.png" && <p className="mt-2 text-[11px] text-[color:var(--muted)]">Icône par défaut : /icon.png</p>}
+                    </div>
+                  ))}
+                </div>
+              </section>
               <section aria-labelledby="statistics-heading" className="mt-3 border-t border-[color:var(--line)] pt-5">
                 <h4 id="statistics-heading" className="font-display text-[15px] font-bold">Statistiques / Points forts</h4>
                 <p className="mt-1 text-[12px] text-[color:var(--muted)]">Personnalisez les trois chiffres et leurs libellés.</p>

@@ -28,6 +28,7 @@ const projectIdRoute = require('../src/app/api/admin/projects/[id]/route.ts');
 const publicRoute = require('../src/app/api/portfolio/route.ts');
 const settingsRoute = require('../src/app/api/admin/settings/route.ts');
 const { DEFAULT_SETTINGS } = require('../src/lib/data.ts');
+const { activeFavicon } = require('../src/lib/branding.ts');
 const password = randomBytes(32).toString('hex');
 process.env.ADMIN_PASSWORD = password;
 function request(path, method = 'GET', body, cookie, origin = 'https://example.test') {
@@ -38,6 +39,12 @@ function request(path, method = 'GET', body, cookie, origin = 'https://example.t
   assert.ok(categories.length && projects.length && settings.studioName, 'starter data');
   const statKeys = Array.from({ length: 3 }, (_, index) => ['Value', 'LabelFr', 'LabelEn', 'LabelAr'].map(suffix => `stat${index + 1}${suffix}`)).flat();
   for (const key of statKeys) assert.equal(settings[key], DEFAULT_SETTINGS[key], `default ${key}`);
+  assert.equal(settings.logoUrl, '');
+  assert.equal(settings.faviconUrl, '');
+  assert.equal(activeFavicon(), '/icon.png');
+  assert.equal(activeFavicon({ logoUrl: 'https://example.test/logo.png' }), 'https://example.test/logo.png');
+  assert.equal(activeFavicon({ logoUrl: 'https://example.test/logo.png', faviconUrl: 'https://example.test/favicon.png' }), 'https://example.test/favicon.png');
+  assert.equal(activeFavicon({ logoUrl: 'https://example.test/logo.png', faviconUrl: '/icon.png' }), '/icon.png');
   assert.equal((await projectRoute.GET(request('/api/admin/projects'))).status, 401);
   assert.equal((await login.POST(request('/api/admin/login', 'POST', { password: 'incorrect' }))).status, 401);
   assert.equal((await login.POST(request('/api/admin/login', 'POST', { password }, undefined, 'https://evil.test'))).status, 403);
@@ -64,6 +71,20 @@ function request(path, method = 'GET', body, cookie, origin = 'https://example.t
     assert.equal(publicSettings[key], changed[key], `public round trip ${key}`);
   }
   assert.equal(adminSettings.studioName, 'Updated');
+  const branding = { ...changed, logoUrl: 'https://example.test/logo.webp', faviconUrl: 'https://example.test/icon.png' };
+  for (const key of ['logoUrl', 'faviconUrl']) {
+    assert.equal((await settingsRoute.PUT(request('/api/admin/settings', 'PUT', { ...branding, [key]: 'javascript:alert(1)' }, cookie))).status, 400);
+  }
+  assert.equal((await settingsRoute.PUT(request('/api/admin/settings', 'PUT', branding, cookie))).status, 200);
+  const publicBranding = (await (await publicRoute.GET()).json()).settings;
+  assert.equal(publicBranding.logoUrl, branding.logoUrl);
+  assert.equal(publicBranding.faviconUrl, branding.faviconUrl);
+  const cleared = { ...branding, logoUrl: '', faviconUrl: '/icon.png' };
+  assert.equal((await settingsRoute.PUT(request('/api/admin/settings', 'PUT', cleared, cookie))).status, 200);
+  const afterClear = await (await settingsRoute.GET(request('/api/admin/settings', 'GET', undefined, cookie))).json();
+  assert.equal(afterClear.logoUrl, '');
+  assert.equal(afterClear.faviconUrl, '/icon.png');
+  assert.equal(mem.public.one('select logo_url from studio_settings where id = 1').logo_url, null);
   assert.equal((await projectIdRoute.DELETE(request('/api/admin/projects/test-p', 'DELETE', undefined, cookie), { params: Promise.resolve({ id: 'test-p' }) })).status, 200);
   await portfolio.remove('categories', 'test-cat');
   console.log('Portfolio smoke tests passed (in-memory database; RLS not tested).');

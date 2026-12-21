@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Category, Lang, Project, Settings, Theme } from "@/lib/data";
 import { DEFAULT_SETTINGS } from "@/lib/data";
+import { activeFavicon } from "@/lib/branding";
 import { PublicSite } from "@/components/public-site";
 import { AdminDashboard } from "@/components/admin";
 
@@ -44,6 +45,15 @@ export default function Home() {
       try { const saved = JSON.parse(localStorage.getItem("yk_lang_v1") || '"fr"'); if (["fr", "en", "ar"].includes(saved)) setLang(saved); setTheme(localStorage.getItem("yk_theme_v1") === "light" ? "light" : "dark"); } catch { /* preferences are optional */ }
     }).then(() => publicData()).finally(() => setReady(true));
   }, [publicData]);
+  useEffect(() => {
+    if (!ready || siteError) return;
+    const href = activeFavicon({ faviconUrl: settings.faviconUrl, logoUrl: settings.logoUrl });
+    for (const rel of ["icon", "apple-touch-icon"]) {
+      let link = document.head.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+      if (!link) { link = document.createElement("link"); link.rel = rel; document.head.appendChild(link); }
+      link.href = href;
+    }
+  }, [ready, siteError, settings.faviconUrl, settings.logoUrl]);
   useEffect(() => { if (ready) { document.documentElement.lang = lang; try { localStorage.setItem("yk_lang_v1", JSON.stringify(lang)); } catch {} } }, [lang, ready]);
   useEffect(() => { if (ready) { document.documentElement.dataset.theme = theme; try { localStorage.setItem("yk_theme_v1", theme); } catch {} } }, [theme, ready]);
   useEffect(() => {

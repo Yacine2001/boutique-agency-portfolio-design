@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS public.projects (
 );
 CREATE TABLE IF NOT EXISTS public.studio_settings (
   id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1), studio_name text NOT NULL DEFAULT '',
+  logo_url text, favicon_url text,
   hero_headline text NOT NULL DEFAULT '', hero_subheadline text NOT NULL DEFAULT '',
   hero_headline_en text NOT NULL DEFAULT '', hero_headline_ar text NOT NULL DEFAULT '',
   hero_subheadline_en text NOT NULL DEFAULT '', hero_subheadline_ar text NOT NULL DEFAULT '',

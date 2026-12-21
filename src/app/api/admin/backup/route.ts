@@ -15,7 +15,7 @@ export async function PUT(req: NextRequest) {
     const cats = body.categories.map((c: unknown, i: number) => ({ ...validate("categories", c), sortOrder: i })) as (typeof categories.$inferInsert)[];
     const items = body.projects.map((p: unknown) => validate("projects", p)) as (typeof projects.$inferInsert)[];
     // Older exports predate the highlights; keep all other settings validation strict.
-    const statDefaults = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([key]) => /^stat[123](Value|Label(?:Fr|En|Ar))$/.test(key)));
+    const statDefaults = Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([key]) => /^stat[123](Value|Label(?:Fr|En|Ar))$/.test(key) || key === "logoUrl" || key === "faviconUrl"));
     const settings = { ...validate("settings", { ...statDefaults, ...body.settings }), updatedAt: new Date() } as typeof studioSettings.$inferInsert;
     await getDb().transaction(async tx => {
       await tx.delete(projects); await tx.delete(categories);
